@@ -254,3 +254,11 @@ class TestCreateAppEmbeddingModelCheck:
 
         assert exc_info.value.found == OPENAI_EMBEDDING_MODEL
         assert exc_info.value.expected == GEMINI_EMBEDDING_MODEL
+
+    def test_BedrockではAPIキーなしでモデル名だけあれば例外なし(self) -> None:
+        settings = AgentSettings(
+            llm_provider="bedrock",
+            openai_api_key="",
+            answer_agent_model_name="apac.amazon.nova-lite-v1:0",
+        )
+        validate_settings(settings)  # 例外なし

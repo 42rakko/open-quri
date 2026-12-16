@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic_settings import BaseSettings
 
 # チャット応答と質問の埋め込みに使う API の提供元。索引を作るときにも同じ値を使う
-LlmProviderName = Literal["openai", "gemini"]
+LlmProviderName = Literal["openai", "gemini", "bedrock"]
 
 
 class AgentSettings(BaseSettings):
@@ -14,6 +14,8 @@ class AgentSettings(BaseSettings):
     llm_provider: LlmProviderName = "openai"
     openai_api_key: str = ""
     gemini_api_key: str = ""
+    # bedrock のときだけ使う。認証は API キーではなく AWS の標準の認証情報（SSO・環境変数・IAM ロール）
+    aws_region: str = "ap-northeast-1"
     answer_agent_model_name: str = ""
     index_db_path: str = "data/index.sqlite"
     chat_db_path: str = "data/chat.sqlite"
@@ -27,7 +29,7 @@ class AgentSettings(BaseSettings):
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
     def require_api_key(self) -> str:
-        """LLM_PROVIDER に対応する API キーを返す。
+        """LLM_PROVIDER に対応する API キーを返す。bedrock は API キーを使わないので空文字を返す。
 
         Raises:
             RuntimeError: そのキーが未設定の場合（設定方法を案内する）
@@ -37,6 +39,8 @@ class AgentSettings(BaseSettings):
                 api_key, env_name, placeholder = self.openai_api_key, "OPENAI_API_KEY", "openai"
             case "gemini":
                 api_key, env_name, placeholder = self.gemini_api_key, "GEMINI_API_KEY", "gemini"
+            case "bedrock":
+                return ""
         if not api_key:
             raise RuntimeError(
                 f"{env_name} が設定されていません（LLM_PROVIDER={self.llm_provider}）。\n"

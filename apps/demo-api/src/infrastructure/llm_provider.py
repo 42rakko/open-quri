@@ -6,16 +6,19 @@
 
 from typing import Protocol
 
+import boto3
 from google import genai
 from pydantic_ai.models import Model
+from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.providers.bedrock import BedrockProvider
 from pydantic_ai.providers.google import GoogleProvider
 from quri_chat_core.domain.model_policy import ModelPolicy
 from quri_chat_core.infrastructure.agent_factory import create_openai_model
 from quri_chat_core.infrastructure.config import OpenAICredentials, build_async_openai_client
 
 from src.config import AgentSettings
-from src.infrastructure.embeddings import Embedder, GeminiEmbedder, OpenAIEmbedder
+from src.infrastructure.embeddings import BedrockEmbedder, Embedder, GeminiEmbedder, OpenAIEmbedder
 
 
 class LlmProvider(Protocol):
@@ -56,6 +59,21 @@ class GeminiLlmProvider:
         return GeminiEmbedder(self._client)
 
 
+class BedrockLlmProvider:
+    """Amazon Bedrock（Nova など）で応答と埋め込みを作る。認証は AWS の標準の認証情報を使う"""
+
+    def __init__(self, region_name: str):
+        self._region_name = region_name
+
+    def create_chat_model(self, model_name: str) -> Model:
+        return BedrockConverseModel(
+            model_name, provider=BedrockProvider(region_name=self._region_name)
+        )
+
+    def create_embedder(self) -> Embedder:
+        return BedrockEmbedder(boto3.client("bedrock-runtime", region_name=self._region_name))
+
+
 def create_llm_provider(settings: AgentSettings) -> LlmProvider:
     """LLM_PROVIDER に応じた LlmProvider を作る。
 
@@ -68,3 +86,5 @@ def create_llm_provider(settings: AgentSettings) -> LlmProvider:
             return OpenAILlmProvider(api_key)
         case "gemini":
             return GeminiLlmProvider(genai.Client(api_key=api_key))
+        case "bedrock":
+            return BedrockLlmProvider(settings.aws_region)
