@@ -54,3 +54,5 @@ logs/
 
 # Playwright CLI verification artifacts
 .playwright-cli/
+
+PJT01_発注書_Quri機能拡張およびRAG最適化_v1.0.pdf
