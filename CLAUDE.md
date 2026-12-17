@@ -10,6 +10,25 @@ infrastructure, and operational details in the private repository.
   commits in Japanese.
 - Write agent instructions, Skills, and code identifiers in English.
 
+## Plan first
+
+Always write a plan document before implementing anything, and wait for the
+user's approval. Do not start implementing from a verbal outline or on your own
+initiative. Keep the plan in `docs/` (for the final project:
+`docs/final-project-plan.md`), update it as decisions change, and list open
+questions in it. When the user asks only for a plan, change no code.
+
+Plans come in two levels:
+
+- The overall plan (`docs/final-project-plan.md`) covers the whole project:
+  requirements, phases, risks.
+- An individual plan covers one unit of work (a phase, a theme, or a feature).
+  Write it as a separate file under `docs/plans/` before implementing that unit:
+  goal, scope, tasks, test approach, PR split, and open questions. Wait for the
+  user's approval of the individual plan, then implement. An approved overall
+  plan does not authorize implementing a unit that has no approved individual
+  plan.
+
 ## TDD
 
 Use the Red-Green-Refactor cycle: write one failing test for one behavior,
