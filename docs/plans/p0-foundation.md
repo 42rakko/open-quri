@@ -27,7 +27,7 @@ P1 以降のすべてのテーマで使う土台を作ります。
 
 | 対象 | 現状 | P0 への影響 |
 |---|---|---|
-| Bedrock 対応 | `feat/bedrock-provider` にコミット済み（22778f4）。応答は `BedrockConverseModel`、埋め込みは Titan Text Embeddings V2（1024 次元）。単体テストのみで、実呼び出しは未確認 | 疎通確認が必要 |
+| Bedrock 対応 | `feat/bedrock-provider` にコミット済み（22778f4）。応答は `BedrockConverseModel`、埋め込みは Titan Text Embeddings V2（1024 次元）。単体テストのみで、実呼び出しは未確認（12/17 に各モデルの単体の呼び出しは確認済み。T2 の「結果」） | 疎通確認が必要 |
 | 教材インデックス | `apps/demo-api/data/` がなく、手元に index.sqlite がない。発注書「6.」では、第 9 回までの講義資料から作った index.sqlite を、第 9 回（12/14）ごろに受講生に限って配布するとしている。**12/17 時点で未着** | 届くまで T3〜T5 の本番の作業は止まる。代用の教材で先に進める（8 節） |
 | 理解度チェック（クイズ） | demo-api はスタブ。「open-quri ではクイズ出題機能を実装しない」と明記され、問題取得と回答送信は 422 を返す。learning-app には `QuizPage` などの画面がある | テーマ 1・3 で、クイズの中身から作る可能性が高い。棚卸しで範囲を確定する |
 | 検索 | `SqliteKeywordRetriever`（キーワード）と `SqliteVectorRetriever`（Python でのコサイン類似度の総当たり）の 2 本 | テーマ 2 のチューニング対象。P0 では触らない |
@@ -66,15 +66,36 @@ P1 以降のすべてのテーマで使う土台を作ります。
 
 ### T2. Bedrock の疎通確認
 
-- ap-northeast-1 で、Nova Micro・Nova Lite・Titan Embeddings V2 が呼べるかを確かめる。推論プロファイル ID（`apac.amazon.nova-*`）が使えるかも確かめる。
+- 講座の AWS 環境のリージョンで、Nova Micro・Nova Lite・Titan Embeddings V2 が呼べるかを確かめる。
 - 使えるモデルの一覧を取得し、記録する。新しい世代の Nova（Nova 2 Lite など）が使えるかも確かめるが、ベースラインに使うモデルは Nova Lite のまま固定する。新しい世代は P2 の比較の候補にする。
-- 講座の AWS アカウントの Bedrock の利用上限（モデルごとの 1 分あたりのリクエスト数・トークン数）を、Service Quotas で確かめて記録する。T3 の再埋め込みと T4・T5 の測定は、この上限に合わせて呼び出しの速さを決める。
+- 講座の AWS アカウントの Bedrock の利用上限を確かめ、T3 の再埋め込みと T4・T5 の測定の呼び出しの速さを決める。
 - `LLM_PROVIDER=bedrock` で demo-api を起動し、チャットで 1 問答えさせる。
 - pydantic-ai の Bedrock 経由で、ツール呼び出し（検索、根拠の申告）が期待どおり動くかを見る。Nova はツール呼び出しの癖が OpenAI と違う可能性がある。
 - 不具合があれば、TDD で修正する。
 - 完了条件は 2 段階に分ける。フロントエンド側で詰まっても、どちらで止まっているかを切り分けられるようにするため。
   1. **SSE の疎通**: demo-api の SSE エンドポイントに直接質問を送り、Nova Lite の回答本文と `source-document`（出典）が返る。トレースにブロックの引用が記録される。
   2. **画面での表示**: learning-app で、出典付きの回答が表示される。
+
+#### 結果（12/17 時点）
+
+- **リージョン**: 講座の AWS 環境のプロファイル（`lecture-practical-ai-engineering`）のリージョンは **us-east-1**。当初は東京（ap-northeast-1）を前提にしていたが、誤りだった。推論プロファイルの ID は `us.` で始まる（例: `us.amazon.nova-lite-v1:0`）。
+- **モデルの呼び出し**: 短い入力で 1 回ずつ呼び、すべて成功した。
+
+| モデル ID | 結果 | 用途 |
+|---|---|---|
+| `us.amazon.nova-micro-v1:0` | 成功 | P2-1 の比較の候補 |
+| `us.amazon.nova-lite-v1:0` | 成功 | ベースライン（`amazon.nova-lite-v1:0` の直接指定でも成功） |
+| `us.amazon.nova-pro-v1:0` | 成功 | Judge の第一候補。権限上は呼べるが、講座の「原則 Micro／Lite」に照らして使ってよいかは、引き続き質問フォームで確かめる |
+| `us.amazon.nova-2-lite-v1:0` | 成功 | P2 の比較の候補 |
+| `amazon.titan-embed-text-v2:0` | 成功。1024 次元で、応答に `inputTextTokenCount` が含まれる | 埋め込み（T4 の埋め込みの費用の記録にも使える） |
+
+- **利用上限**: 講座のアカウントでは、組織のポリシー（SCP）で Service Quotas の参照が明示的に禁止されていて、確かめられなかった。共有の講座アカウントに負荷をかけて上限を探ることはしない。上限が分からない前提で、T3 の「利用上限への対処」（スロットリング時の指数バックオフ、再試行の回数の上限）で対応する。同時に投げる数は、まず今の 8 のまま始め、スロットリングが多ければ下げる。
+- **直すもの**: コードと文書が東京を前提にしている。次を us-east-1 に直す（このブランチで、TDD で行う）。
+  - `apps/demo-api/src/config.py` の `aws_region` の既定値（`ap-northeast-1` → `us-east-1`）。boto3 は `AWS_REGION` やプロファイルのリージョンも読むが、講座のアカウントに合わせて既定値をそろえる
+  - `apps/demo-api/src/main.py` のモデル名の例（`apac.…` → `us.amazon.nova-lite-v1:0`）
+  - `apps/demo-api/.env.example`、ルートの README（③ 起動手順）
+  - テストの中のモデル名（`apac.…` → `us.…`）
+- **残り**: 代用の教材での索引づくり、SSE の疎通、learning-app での表示（完了条件の 1・2）。
 
 ### T3. 教材インデックスの再構築
 
@@ -109,7 +130,7 @@ Bedrock の呼び出しの途中で、SSO の認証期限切れや通信エラ�
 
 #### 利用上限への対処
 
-- 同時に投げる数（今の `BedrockEmbedder` は 8）を、T2 で確かめた上限に合わせる。
+- 利用上限は確かめられない（T2 の結果）。同時に投げる数（今の `BedrockEmbedder` は 8）は、まず 8 で始め、スロットリングが多ければ下げる。
 - スロットリング（`ThrottlingException`）が返ったら、間隔を広げながら再試行する（指数バックオフ）。再試行の回数には上限を設け、超えたら全体を失敗として一時ファイルを消す。
 - 認証期限切れなど、再試行しても直らない失敗は、再試行せずにすぐ止める。
 

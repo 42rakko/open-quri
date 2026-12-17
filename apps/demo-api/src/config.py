@@ -17,7 +17,8 @@ class AgentSettings(BaseSettings):
     openai_api_key: str = ""
     gemini_api_key: str = ""
     # bedrock のときだけ使う。認証は API キーではなく AWS の標準の認証情報（SSO・環境変数・IAM ロール）
-    aws_region: str = "ap-northeast-1"
+    # 講座の AWS 環境（Bedrock）が us-east-1 のため、既定値をそろえる
+    aws_region: str = "us-east-1"
     answer_agent_model_name: str = ""
     index_db_path: str = "data/index.sqlite"
     chat_db_path: str = "data/chat.sqlite"

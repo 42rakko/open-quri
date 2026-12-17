@@ -38,7 +38,7 @@ from src.presentation.streaming.chat import router as chat_router
 _EXAMPLE_MODEL_NAMES: dict[LlmProviderName, str] = {
     "openai": "gpt-5.6-luna",
     "gemini": "gemini-3.5-flash-lite（Gemini API の無料枠で使える）",
-    "bedrock": "apac.amazon.nova-lite-v1:0（東京リージョンの推論プロファイル）",
+    "bedrock": "us.amazon.nova-lite-v1:0（us-east-1 の推論プロファイル）",
 }
 
 

@@ -43,11 +43,11 @@ class TestCreateLlmProvider:
         monkeypatch.setenv("AWS_CONFIG_FILE", "/dev/null")
         monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", "/dev/null")
         provider = create_llm_provider(
-            AgentSettings(llm_provider="bedrock", aws_region="ap-northeast-1")
+            AgentSettings(llm_provider="bedrock", aws_region="us-east-1")
         )
 
-        model = provider.create_chat_model("apac.amazon.nova-lite-v1:0")
+        model = provider.create_chat_model("us.amazon.nova-lite-v1:0")
 
         assert isinstance(model, BedrockConverseModel)
-        assert model.model_name == "apac.amazon.nova-lite-v1:0"
+        assert model.model_name == "us.amazon.nova-lite-v1:0"
         assert isinstance(provider.create_embedder(), BedrockEmbedder)

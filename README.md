@@ -19,8 +19,8 @@ Bedrock で動かす場合は、API キーの代わりに AWS の認証情報（
 ```bash
 # apps/demo-api/.env
 LLM_PROVIDER=bedrock
-AWS_REGION=ap-northeast-1
-ANSWER_AGENT_MODEL_NAME=apac.amazon.nova-lite-v1:0
+AWS_REGION=us-east-1
+ANSWER_AGENT_MODEL_NAME=us.amazon.nova-lite-v1:0
 ```
 
 起動前に `aws sso login --profile <プロファイル名>` でログインし、`AWS_PROFILE` を設定してください。
