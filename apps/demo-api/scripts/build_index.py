@@ -46,7 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         embedder = create_llm_provider(AgentSettings()).create_embedder()
     except RuntimeError as e:
-        print(f"エラー: {e}\nチャンクの埋め込みの生成に API キーが必要です。", file=sys.stderr)
+        print(
+            f"エラー: {e}\nチャンクの埋め込みの生成に、LLM_PROVIDER の認証情報が必要です。",
+            file=sys.stderr,
+        )
         return 1
 
     try:

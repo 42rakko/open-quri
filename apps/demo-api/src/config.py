@@ -2,6 +2,8 @@
 
 from typing import Literal
 
+import boto3
+from botocore.exceptions import ProfileNotFound
 from pydantic_settings import BaseSettings
 
 # チャット応答と質問の埋め込みに使う API の提供元。索引を作るときにも同じ値を使う
@@ -32,7 +34,8 @@ class AgentSettings(BaseSettings):
         """LLM_PROVIDER に対応する API キーを返す。bedrock は API キーを使わないので空文字を返す。
 
         Raises:
-            RuntimeError: そのキーが未設定の場合（設定方法を案内する）
+            RuntimeError: そのキーが未設定の場合、または bedrock で AWS_PROFILE のプロファイルが
+                見つからない場合（設定方法を案内する）
         """
         match self.llm_provider:
             case "openai":
@@ -40,6 +43,7 @@ class AgentSettings(BaseSettings):
             case "gemini":
                 api_key, env_name, placeholder = self.gemini_api_key, "GEMINI_API_KEY", "gemini"
             case "bedrock":
+                _require_aws_profile()
                 return ""
         if not api_key:
             raise RuntimeError(
@@ -48,3 +52,20 @@ class AgentSettings(BaseSettings):
                 f"  {env_name}=<your-{placeholder}-api-key>"
             )
         return api_key
+
+
+def _require_aws_profile() -> None:
+    """AWS_PROFILE のプロファイルが読めることを確かめる。
+
+    boto3 はクライアントを作る時点でプロファイルを読み、見つからなければ ProfileNotFound を
+    投げる。起動前の検査（pnpm dev）と索引ビルドで、素のトレースバックではなく対処を示すため、
+    ここで先に確かめる。SSO のトークン切れは、実際に呼び出すまで分からないので扱わない。
+    """
+    try:
+        boto3.Session()
+    except ProfileNotFound as e:
+        raise RuntimeError(
+            f"AWS のプロファイル {e.kwargs['profile']} が見つかりません（LLM_PROVIDER=bedrock）。\n"
+            "AWS_PROFILE に ~/.aws/config にあるプロファイル名を設定し、ログインしてください:\n"
+            "  aws sso login --profile <プロファイル名>"
+        ) from e

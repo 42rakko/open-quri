@@ -112,6 +112,30 @@ class TestValidateSettings:
         with pytest.raises(ValidationError, match="llm_provider"):
             AgentSettings(llm_provider="anthropic")  # type: ignore[arg-type]
 
+    def test_BedrockではAPIキーなしでモデル名だけあれば例外なし(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("AWS_PROFILE", raising=False)
+        settings = AgentSettings(
+            llm_provider="bedrock",
+            openai_api_key="",
+            answer_agent_model_name="apac.amazon.nova-lite-v1:0",
+        )
+        validate_settings(settings)  # 例外なし
+
+    def test_Bedrockで存在しないAWS_PROFILEを指定するとログイン方法を示してRuntimeErrorが発生する(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("AWS_PROFILE", "no-such-profile")
+        settings = AgentSettings(
+            llm_provider="bedrock",
+            answer_agent_model_name="apac.amazon.nova-lite-v1:0",
+        )
+        with pytest.raises(RuntimeError) as exc_info:
+            validate_settings(settings)
+        assert "no-such-profile" in str(exc_info.value)
+        assert "aws sso login" in str(exc_info.value)
+
 
 class TestCreateAppStartupValidation:
     """create_app の起動時設定検証テスト"""
@@ -254,11 +278,3 @@ class TestCreateAppEmbeddingModelCheck:
 
         assert exc_info.value.found == OPENAI_EMBEDDING_MODEL
         assert exc_info.value.expected == GEMINI_EMBEDDING_MODEL
-
-    def test_BedrockではAPIキーなしでモデル名だけあれば例外なし(self) -> None:
-        settings = AgentSettings(
-            llm_provider="bedrock",
-            openai_api_key="",
-            answer_agent_model_name="apac.amazon.nova-lite-v1:0",
-        )
-        validate_settings(settings)  # 例外なし

@@ -24,7 +24,19 @@ ANSWER_AGENT_MODEL_NAME=apac.amazon.nova-lite-v1:0
 ```
 
 起動前に `aws sso login --profile <プロファイル名>` でログインし、`AWS_PROFILE` を設定してください。
-教材索引は Titan の埋め込みで作り直す必要があります（`apps/demo-api/README.md` の手順）。
+教材索引は Titan の埋め込みで作る必要があります。自分で用意した教材（`.md` / `.txt`）と
+`manifest.json` を `apps/demo-api/data/own-materials/` に置き、`apps/demo-api` で次を実行してください。
+教材の準備方法は `apps/demo-api/README.md` を参照してください。
+
+```bash
+LLM_PROVIDER=bedrock uv run python scripts/build_index.py \
+  --materials-dir data/own-materials --output data/index.sqlite
+```
+
+`data/materials/` は教材ビューアが PDF 等を読む場所で、配布された教材ファイルもここに置きます。
+自分で用意した教材は、混ざらないように別のディレクトリに置いてください。
+
+配布済み索引の埋め込みを Titan に変換する手順は今後追加します。
 
 ### ④ 元の open-quri からの主な変更点
 

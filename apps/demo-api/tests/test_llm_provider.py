@@ -1,5 +1,6 @@
 """LLM_PROVIDER ごとのチャットモデルと埋め込みの組み立てのテスト"""
 
+import pytest
 from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -32,7 +33,15 @@ class TestCreateLlmProvider:
         assert model.model_name == "gemini-3.5-flash-lite"
         assert isinstance(provider.create_embedder(), GeminiEmbedder)
 
-    def test_BedrockはAPIキーなしでBedrockのチャットモデルと埋め込みを使う(self) -> None:
+    def test_BedrockはAPIキーなしでBedrockのチャットモデルと埋め込みを使う(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # boto3 はクライアントを作る時点でプロファイルを読むので、開発者の ~/.aws と
+        # AWS_PROFILE から切り離す。Bedrock は呼ばないので、認証情報は要らない
+        monkeypatch.delenv("AWS_PROFILE", raising=False)
+        monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
+        monkeypatch.setenv("AWS_CONFIG_FILE", "/dev/null")
+        monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", "/dev/null")
         provider = create_llm_provider(
             AgentSettings(llm_provider="bedrock", aws_region="ap-northeast-1")
         )
