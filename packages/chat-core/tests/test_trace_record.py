@@ -4,10 +4,12 @@
 """
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from uuid import UUID
 
+from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import Model
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from quri_chat_core.domain.retrieval import RetrievedBlock
@@ -62,6 +64,7 @@ async def _answer(
     retrievers: dict[RetrievalToolName, list[RetrievedBlock]],
     question: str = "ニューラルネットワークとは？",
     extra_instructions: str | None = None,
+    strip_thinking_tags: bool = False,
 ) -> TraceRecord:
     """エンジンに 1 回答えさせ、trace_sink に渡った記録を返す"""
     records: list[TraceRecord] = []
@@ -76,6 +79,7 @@ async def _answer(
         usage_limits=DEFAULT_USAGE_LIMITS,
         extra_instructions=extra_instructions,
         trace_sink=records.append,
+        strip_thinking_tags=strip_thinking_tags,
     )
 
     async for _ in engine.stream_response(question, ()):
@@ -94,6 +98,22 @@ def _declaring_model(used_block_ids: Sequence[UUID | str], answer_type: str = "g
     )
 
 
+def _answering_in_two_parts_model(first: str, second: str) -> FunctionModel:
+    """検索の前に first を書き、検索の後に second を書くモデル（Nova の書き方）"""
+
+    async def stream(
+        messages: list[ModelMessage],
+        info: AgentInfo,  # noqa: ARG001 -- FunctionModel の呼び出しの形
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        if not any(isinstance(message, ModelResponse) for message in messages):
+            yield first
+            yield {0: DeltaToolCall(name="keyword_search", json_args='{"query": "NN"}')}
+            return
+        yield second
+
+    return FunctionModel(stream_function=stream)
+
+
 class TestTraceRecord:
     async def test_質問と回答とモデルとトークン数を記録する(self) -> None:
         record = await _answer(
@@ -109,6 +129,26 @@ class TestTraceRecord:
         assert record.output_tokens > 0
         assert record.elapsed_s >= 0
         assert record.started_at.tzinfo is not None
+
+    async def test_回答が検索の前後に分かれても受講生に流した本文の全体を記録する(self) -> None:
+        record = await _answer(
+            _answering_in_two_parts_model("調べます。", "ニューラルネットワークです。"),
+            retrievers={"keyword_search": [_make_block()]},
+        )
+
+        assert record.answer == "調べます。ニューラルネットワークです。"
+
+    async def test_strip_thinking_tagsが有効なら思考を除いた本文を記録する(self) -> None:
+        record = await _answer(
+            _answering_in_two_parts_model(
+                "<thinking>Search first.</thinking>",
+                "<answer>ニューラルネットワークです。</answer><thinking>Done.</thinking>",
+            ),
+            retrievers={"keyword_search": [_make_block()]},
+            strip_thinking_tags=True,
+        )
+
+        assert record.answer == "ニューラルネットワークです。"
 
     async def test_ツール呼び出しごとに名前と引数と返ったチャンクを返った順に記録する(self) -> None:
         first = _make_block(block_id=VISIBLE_ID, title="第1章")

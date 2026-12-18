@@ -38,6 +38,7 @@ from src.presentation.streaming.chat import router as chat_router
 _EXAMPLE_MODEL_NAMES: dict[LlmProviderName, str] = {
     "openai": "gpt-5.6-luna",
     "gemini": "gemini-3.5-flash-lite（Gemini API の無料枠で使える）",
+    "bedrock": "us.amazon.nova-lite-v1:0（us-east-1 の推論プロファイル）",
 }
 
 
@@ -144,6 +145,7 @@ def create_app(
             tool_factories=[keyword_factory, vector_factory],
             usage_limits=DEFAULT_USAGE_LIMITS,
             trace_sink=trace_log.receive if trace_log is not None else None,
+            strip_thinking_tags=llm_provider.strip_thinking_tags,
         )
 
     # アプリケーション層の構築

@@ -6,20 +6,26 @@
 
 from typing import Protocol
 
+import boto3
 from google import genai
 from pydantic_ai.models import Model
+from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.providers.bedrock import BedrockProvider
 from pydantic_ai.providers.google import GoogleProvider
 from quri_chat_core.domain.model_policy import ModelPolicy
 from quri_chat_core.infrastructure.agent_factory import create_openai_model
 from quri_chat_core.infrastructure.config import OpenAICredentials, build_async_openai_client
 
 from src.config import AgentSettings
-from src.infrastructure.embeddings import Embedder, GeminiEmbedder, OpenAIEmbedder
+from src.infrastructure.embeddings import BedrockEmbedder, Embedder, GeminiEmbedder, OpenAIEmbedder
 
 
 class LlmProvider(Protocol):
     """チャット応答のモデルと質問の埋め込みを、同じ提供元から作る"""
+
+    strip_thinking_tags: bool
+    """モデルが本文の中に <thinking> などの思考のタグを混ぜるか。True ならエンジンに取り除かせる"""
 
     def create_chat_model(self, model_name: str) -> Model:
         """ANSWER_AGENT_MODEL_NAME のモデルを作る"""
@@ -32,6 +38,8 @@ class LlmProvider(Protocol):
 
 class OpenAILlmProvider:
     """OpenAI API で応答と埋め込みを作る"""
+
+    strip_thinking_tags = False
 
     def __init__(self, api_key: str):
         self._creds = OpenAICredentials(api_key=api_key)
@@ -46,6 +54,8 @@ class OpenAILlmProvider:
 class GeminiLlmProvider:
     """Gemini API（Google AI Studio のキー）で応答と埋め込みを作る"""
 
+    strip_thinking_tags = False
+
     def __init__(self, client: genai.Client):
         self._client = client
 
@@ -54,6 +64,24 @@ class GeminiLlmProvider:
 
     def create_embedder(self) -> Embedder:
         return GeminiEmbedder(self._client)
+
+
+class BedrockLlmProvider:
+    """Amazon Bedrock（Nova など）で応答と埋め込みを作る。認証は AWS の標準の認証情報を使う"""
+
+    # Nova は、ツールを使う応答で本文の中に <thinking> と <answer> のタグを混ぜて返す
+    strip_thinking_tags = True
+
+    def __init__(self, region_name: str):
+        self._region_name = region_name
+
+    def create_chat_model(self, model_name: str) -> Model:
+        return BedrockConverseModel(
+            model_name, provider=BedrockProvider(region_name=self._region_name)
+        )
+
+    def create_embedder(self) -> Embedder:
+        return BedrockEmbedder(boto3.client("bedrock-runtime", region_name=self._region_name))
 
 
 def create_llm_provider(settings: AgentSettings) -> LlmProvider:
@@ -68,3 +96,5 @@ def create_llm_provider(settings: AgentSettings) -> LlmProvider:
             return OpenAILlmProvider(api_key)
         case "gemini":
             return GeminiLlmProvider(genai.Client(api_key=api_key))
+        case "bedrock":
+            return BedrockLlmProvider(settings.aws_region)

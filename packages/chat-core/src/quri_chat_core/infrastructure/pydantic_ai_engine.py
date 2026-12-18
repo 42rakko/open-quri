@@ -68,6 +68,7 @@ from quri_chat_core.infrastructure.figure_instructions import (
 )
 from quri_chat_core.infrastructure.figure_load_limits import FigureLoadLimits
 from quri_chat_core.infrastructure.figure_review import FigureBlockReviewer, review_figure
+from quri_chat_core.infrastructure.thinking_tag_filter import ThinkingTagFilter
 from quri_chat_core.infrastructure.trace_record import TraceSink, build_trace_record
 
 logger = logging.getLogger(__name__)
@@ -296,6 +297,7 @@ class PydanticAIChatEngine:
         capabilities: Sequence[AbstractCapability[Any]] = (),
         figure_kinds_enabled: bool = False,
         trace_sink: TraceSink | None = None,
+        strip_thinking_tags: bool = False,
     ):
         """
         Args:
@@ -308,6 +310,8 @@ class PydanticAIChatEngine:
                 （デスクトップ版のスライド）。figures_enabled=True のときは、指定しなくても読み込める
             trace_sink: 1 回の質問を答え終えるたびに、回答までの流れの記録を受け取る関数。
                 None なら記録を組み立てない
+            strip_thinking_tags: 本文に混ざる <thinking> と <answer> のタグを取り除く。
+                本文に思考を書くモデル（Bedrock の Nova）だけで有効にする
         """
         self._model = model
         self._tool_factories = tool_factories
@@ -318,6 +322,7 @@ class PydanticAIChatEngine:
         self._extra_instructions = extra_instructions
         self._capabilities = tuple(capabilities)
         self._trace_sink = trace_sink
+        self._strip_thinking_tags = strip_thinking_tags
         self._run_limits = usage_limits or DEFAULT_USAGE_LIMITS
         if figures_enabled or figure_kinds_enabled:
             load_limits = FigureLoadLimits(self._run_limits)
@@ -375,6 +380,18 @@ class PydanticAIChatEngine:
         collected_reasoning: dict[str, list[str]] = {}
         emitted_text_length = 0
         citation_marker_filter = _CitationMarkerFilter()
+        thinking_tag_filter = ThinkingTagFilter() if self._strip_thinking_tags else None
+        # 受講生に流した本文。モデルが文を何回かに分けて書いても、トレースに全体を残すために集める
+        streamed_text: list[str] = []
+
+        def _visible_text(chunk: str) -> str:
+            """モデルの文のうち、受講生に見せる部分を返す"""
+            if thinking_tag_filter is not None:
+                chunk = thinking_tag_filter.feed(chunk)
+            visible = citation_marker_filter.feed(chunk)
+            streamed_text.append(visible)
+            return visible
+
         # 図を書かせるときは、回答の図を出す前に見直す（quri#2041 の ADR）
         review_usage = RunUsage()
         figure_blocks = (
@@ -412,13 +429,13 @@ class PydanticAIChatEngine:
                             collected_reasoning[pending_reasoning_id].append(delta.content_delta)
                     case PartStartEvent(part=TextPart() as part) if part.content:
                         emitted_text_length += len(part.content)
-                        filtered = citation_marker_filter.feed(part.content)
+                        filtered = _visible_text(part.content)
                         if filtered:
                             await event_queue.put(TextDelta(content=filtered))
                     case PartDeltaEvent(delta=TextPartDelta() as delta):
                         if delta.content_delta:
                             emitted_text_length += len(delta.content_delta)
-                            filtered = citation_marker_filter.feed(delta.content_delta)
+                            filtered = _visible_text(delta.content_delta)
                             if filtered:
                                 await event_queue.put(TextDelta(content=filtered))
                     case PartStartEvent(part=ToolCallPart() as part) if (
@@ -548,12 +565,19 @@ class PydanticAIChatEngine:
         )
 
         # TextPartDelta が emit されなかった場合（TestModel等）のフォールバック
+        filtered_tail = ""
         if emitted_text_length < len(final_text):
-            filtered_tail = citation_marker_filter.feed(final_text[emitted_text_length:])
-            if filtered_tail and figure_blocks is not None:
+            filtered_tail = _visible_text(final_text[emitted_text_length:])
+        if thinking_tag_filter is not None:
+            # タグの始まりに見えて保留していた末尾を、ストリームの終わりで判定する
+            tail = citation_marker_filter.feed(thinking_tag_filter.finish())
+            streamed_text.append(tail)
+            filtered_tail += tail
+        if filtered_tail:
+            if figure_blocks is not None:
                 async for event in figure_blocks.feed(filtered_tail):
                     yield event
-            elif filtered_tail:
+            else:
                 yield TextDelta(content=filtered_tail)
         if figure_blocks is not None:
             async for event in figure_blocks.finish():
@@ -582,7 +606,7 @@ class PydanticAIChatEngine:
                     messages=result.new_messages(),
                     state=deps,
                     cited_blocks=cited_blocks,
-                    answer=final_text,
+                    answer="".join(streamed_text),
                     input_tokens=token_usage.input_tokens,
                     output_tokens=token_usage.output_tokens,
                     answer_basis_tool_name=_ANSWER_BASIS_TOOL_NAME,

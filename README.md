@@ -1,5 +1,55 @@
 # open-quri
 
+## 最終課題での取り組み
+
+東京大学 松尾・岩澤研究室 AI エンジニアリング実践講座 2026 の最終課題（PJT01「Quri の学習体験と RAG 応答の改善」）として、このフォークで開発しています。
+
+### ① 取り組んだテーマと内容
+
+テーマ 1（継続利用と学習体験）、テーマ 2（RAG の品質・速度・コスト）、テーマ 3（自分のテーマで学ぶ・理解度の測定）に取り組みます。内容は実装の進行に合わせて追記します。
+
+### ② 追加・改善した機能の説明
+
+- Amazon Bedrock 対応（`LLM_PROVIDER=bedrock`）: 応答に Nova Micro / Lite、埋め込みに Titan Text Embeddings V2 を使えます
+
+### ③ 起動手順（元の手順からの変更点）
+
+Bedrock で動かす場合は、API キーの代わりに AWS の認証情報（SSO・環境変数・IAM ロール）を使います。
+
+```bash
+# apps/demo-api/.env
+LLM_PROVIDER=bedrock
+AWS_REGION=us-east-1
+ANSWER_AGENT_MODEL_NAME=us.amazon.nova-lite-v1:0
+```
+
+起動前に `aws sso login --profile <プロファイル名>` でログインし、`AWS_PROFILE` を設定してください。
+教材索引は Titan の埋め込みで作る必要があります。自分で用意した教材（`.md` / `.txt`）と
+`manifest.json` を `apps/demo-api/data/own-materials/` に置き、`apps/demo-api` で次を実行してください。
+教材の準備方法は `apps/demo-api/README.md` を参照してください。
+
+```bash
+LLM_PROVIDER=bedrock uv run python scripts/build_index.py \
+  --materials-dir data/own-materials --output data/index.sqlite
+```
+
+`data/materials/` は教材ビューアが PDF 等を読む場所で、配布された教材ファイルもここに置きます。
+自分で用意した教材は、混ざらないように別のディレクトリに置いてください。
+
+配布済み索引の埋め込みを Titan に変換する手順は今後追加します。
+
+### ④ 元の open-quri からの主な変更点
+
+- `apps/demo-api`: `bedrock` の LLM プロバイダと `BedrockEmbedder` を追加。依存に `boto3` を追加（Bedrock の呼び出しに必要なため）
+
+### ⑤ 特に評価してほしいポイント
+
+実装の完了後に記載します。
+
+---
+
+## open-quri（元の README）
+
 学習支援サービス Quri の一部を、オープンソースとして公開するリポジトリです。AI × 教育の実験的なアイディアを、誰でも手元で試せる状態にすることを目指します。
 
 ライセンスは [Apache License 2.0](LICENSE) です。

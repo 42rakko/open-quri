@@ -211,6 +211,7 @@ flowchart LR
 - 目的: 受講生向けの Web アプリとして AWS 上で動かし、説明資料だけで動作を確認できるようにする。
 - 構成案（要検討 ★）: フロントエンドを S3 と CloudFront に置き、demo-api を ECS Fargate か App Runner で動かす。LLM は Bedrock、機密は Secrets Manager または SSM Parameter Store で管理する。
 - 注意: 教材インデックスは公開しない。AWS 環境は Bedrock の呼び出しとデプロイ用で、手元のコーディングには使えない。公開時は機密と個人情報の扱いに注意する。
+- 構築の方法: AWS のリソースは Terraform で作る（ユーザーが決定）。詳細（構成、状態ファイルの扱い、ライセンスの記載など）は、P3 の個別計画書で決める。
 - 縮小した場合の完了条件は 4 節の P3 を参照。
 
 ## 8. 開発の進め方

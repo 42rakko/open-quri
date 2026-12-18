@@ -5,7 +5,9 @@ OpenAIEmbedder は matsuolab/quri の `infra/s3_vectors/helpers.py` の embed_te
 demo-api を動かすためのもの。どちらもクエリ埋め込みは利用者自身の API キーで生成する。
 """
 
-from typing import Literal, Protocol
+import asyncio
+import json
+from typing import Any, Literal, Protocol
 
 from google import genai
 from google.genai import types
@@ -16,6 +18,10 @@ from src.infrastructure.index_db import EmbeddingModel
 OPENAI_EMBEDDING_MODEL = EmbeddingModel(name="text-embedding-3-large", dimensions=3072)
 # 総当たりのコサイン類似度を Python で計算するため、既定の 3072 次元より小さい 768 次元にする
 GEMINI_EMBEDDING_MODEL = EmbeddingModel(name="gemini-embedding-001", dimensions=768)
+# Titan V2 は 256 / 512 / 1024 次元から選べる。日本語の教材検索の精度を優先して最大の 1024 にする
+BEDROCK_EMBEDDING_MODEL = EmbeddingModel(name="amazon.titan-embed-text-v2:0", dimensions=1024)
+# Titan は 1 リクエスト 1 テキストなので、索引ビルドでは同時に投げる数を絞ってスロットリングを避ける
+_BEDROCK_MAX_CONCURRENCY = 8
 
 
 class Embedder(Protocol):
@@ -86,3 +92,34 @@ class GeminiEmbedder:
         if resp.embeddings is None:
             raise ValueError("Gemini API の応答に埋め込みが含まれていません")
         return [list(e.values or []) for e in resp.embeddings]
+
+
+class BedrockEmbedder:
+    """Amazon Bedrock の Titan Text Embeddings V2 による Embedder 実装
+
+    boto3 は同期クライアントなので、スレッドに逃がしてイベントループを塞がない。
+    Titan は質問と文書で表現を分けないため、embed と embed_batch で同じ呼び出しを使う。
+    """
+
+    model = BEDROCK_EMBEDDING_MODEL
+
+    def __init__(self, client: Any):
+        self._client = client
+        self._semaphore = asyncio.Semaphore(_BEDROCK_MAX_CONCURRENCY)
+
+    async def embed(self, text: str) -> list[float]:
+        async with self._semaphore:
+            return await asyncio.to_thread(self._invoke, text)
+
+    async def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        # gather は入力順に結果を返す
+        return list(await asyncio.gather(*(self.embed(t) for t in texts)))
+
+    def _invoke(self, text: str) -> list[float]:
+        resp = self._client.invoke_model(
+            modelId=self.model.name,
+            body=json.dumps(
+                {"inputText": text, "dimensions": self.model.dimensions, "normalize": True}
+            ),
+        )
+        return json.loads(resp["body"].read())["embedding"]
