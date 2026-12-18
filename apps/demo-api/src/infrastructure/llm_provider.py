@@ -24,6 +24,9 @@ from src.infrastructure.embeddings import BedrockEmbedder, Embedder, GeminiEmbed
 class LlmProvider(Protocol):
     """チャット応答のモデルと質問の埋め込みを、同じ提供元から作る"""
 
+    strip_thinking_tags: bool
+    """モデルが本文の中に <thinking> などの思考のタグを混ぜるか。True ならエンジンに取り除かせる"""
+
     def create_chat_model(self, model_name: str) -> Model:
         """ANSWER_AGENT_MODEL_NAME のモデルを作る"""
         ...
@@ -35,6 +38,8 @@ class LlmProvider(Protocol):
 
 class OpenAILlmProvider:
     """OpenAI API で応答と埋め込みを作る"""
+
+    strip_thinking_tags = False
 
     def __init__(self, api_key: str):
         self._creds = OpenAICredentials(api_key=api_key)
@@ -49,6 +54,8 @@ class OpenAILlmProvider:
 class GeminiLlmProvider:
     """Gemini API（Google AI Studio のキー）で応答と埋め込みを作る"""
 
+    strip_thinking_tags = False
+
     def __init__(self, client: genai.Client):
         self._client = client
 
@@ -61,6 +68,9 @@ class GeminiLlmProvider:
 
 class BedrockLlmProvider:
     """Amazon Bedrock（Nova など）で応答と埋め込みを作る。認証は AWS の標準の認証情報を使う"""
+
+    # Nova は、ツールを使う応答で本文の中に <thinking> と <answer> のタグを混ぜて返す
+    strip_thinking_tags = True
 
     def __init__(self, region_name: str):
         self._region_name = region_name

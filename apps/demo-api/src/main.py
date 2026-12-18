@@ -145,6 +145,7 @@ def create_app(
             tool_factories=[keyword_factory, vector_factory],
             usage_limits=DEFAULT_USAGE_LIMITS,
             trace_sink=trace_log.receive if trace_log is not None else None,
+            strip_thinking_tags=llm_provider.strip_thinking_tags,
         )
 
     # アプリケーション層の構築

@@ -36,8 +36,7 @@ class TestCreateLlmProvider:
     def test_BedrockはAPIキーなしでBedrockのチャットモデルと埋め込みを使う(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # boto3 はクライアントを作る時点でプロファイルを読むので、開発者の ~/.aws と
-        # AWS_PROFILE から切り離す。Bedrock は呼ばないので、認証情報は要らない
+        # boto3 はクライアントを作る時点でプロファイルを読むので、開発者の ~/.aws から切り離す
         monkeypatch.delenv("AWS_PROFILE", raising=False)
         monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
         monkeypatch.setenv("AWS_CONFIG_FILE", "/dev/null")
@@ -51,3 +50,22 @@ class TestCreateLlmProvider:
         assert isinstance(model, BedrockConverseModel)
         assert model.model_name == "us.amazon.nova-lite-v1:0"
         assert isinstance(provider.create_embedder(), BedrockEmbedder)
+
+    @pytest.mark.parametrize(
+        ("settings", "expected"),
+        [
+            (AgentSettings(llm_provider="openai", openai_api_key="sk-fake"), False),
+            (AgentSettings(llm_provider="gemini", gemini_api_key="gemini-fake"), False),
+            # Nova は本文の中に <thinking> と <answer> のタグを混ぜて返す
+            (AgentSettings(llm_provider="bedrock", aws_region="us-east-1"), True),
+        ],
+        ids=["openai", "gemini", "bedrock"],
+    )
+    def test_本文から思考のタグを取り除く必要があるのはBedrockだけ(
+        self, monkeypatch: pytest.MonkeyPatch, settings: AgentSettings, expected: bool
+    ) -> None:
+        monkeypatch.delenv("AWS_PROFILE", raising=False)
+        monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
+        monkeypatch.setenv("AWS_CONFIG_FILE", "/dev/null")
+
+        assert create_llm_provider(settings).strip_thinking_tags is expected

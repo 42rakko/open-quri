@@ -134,6 +134,7 @@ def _make_engine(
     engine._extra_instructions = None
     engine._capabilities = ()
     engine._trace_sink = None
+    engine._strip_thinking_tags = False
     return engine
 
 
@@ -162,6 +163,7 @@ def _make_scripted_engine(
     engine._extra_instructions = None
     engine._capabilities = ()
     engine._trace_sink = None
+    engine._strip_thinking_tags = False
     return engine
 
 
@@ -1245,6 +1247,68 @@ class TestStreamResponseWithToolFactories:
 
         full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
         assert full_text == "".join(chunks)
+
+    _NOVA_CHUNKS = (
+        "<thinking>The user asks.</thinking>\n",
+        "<think",
+        "ing>Found it.</thinking> \n\n<ans",
+        "wer>\n正則化は過学習を防ぎます。",
+        "</answer><thinking>Recorded.</thinking>",
+    )
+
+    async def test_strip_thinking_tagsを有効にすると思考のタグを本文に流さない(self) -> None:
+        """Nova（Bedrock）が本文に混ぜる <thinking> と <answer> のタグを取り除く"""
+
+        async def streaming_text(
+            _messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str]:
+            for chunk in self._NOVA_CHUNKS:
+                yield chunk
+
+        engine = PydanticAIChatEngine(
+            model=FunctionModel(stream_function=streaming_text),
+            usage_limits=DEFAULT_USAGE_LIMITS,
+            strip_thinking_tags=True,
+        )
+
+        events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
+
+        full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
+        assert full_text == "正則化は過学習を防ぎます。"
+
+    async def test_strip_thinking_tagsを指定しなければ本文をそのまま流す(self) -> None:
+        """既定では無効で、OpenAI など思考のタグを混ぜないモデルの本文を変えない"""
+
+        async def streaming_text(
+            _messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str]:
+            for chunk in self._NOVA_CHUNKS:
+                yield chunk
+
+        engine = PydanticAIChatEngine(
+            model=FunctionModel(stream_function=streaming_text), usage_limits=DEFAULT_USAGE_LIMITS
+        )
+
+        events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
+
+        full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
+        assert full_text == "".join(self._NOVA_CHUNKS)
+
+    async def test_strip_thinking_tagsは末尾フォールバックの経路でも思考を流さない(self) -> None:
+        """TextPartDelta を発行しないモデル(TestModel)経由でもタグが取り除かれる"""
+        engine = PydanticAIChatEngine(
+            model=TestModel(
+                call_tools=[],
+                custom_output_text="<thinking>検索した</thinking><answer>回答です。</answer>",
+            ),
+            usage_limits=DEFAULT_USAGE_LIMITS,
+            strip_thinking_tags=True,
+        )
+
+        events = [event async for event in engine.stream_response("質問", (), resolved_scope=None)]
+
+        full_text = "".join(e.content for e in events if isinstance(e, TextDelta))
+        assert full_text == "回答です。"
 
 
 @pytest.mark.asyncio
