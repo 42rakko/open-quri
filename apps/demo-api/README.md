@@ -329,6 +329,46 @@ uv run ruff check --fix . && uv run ruff format .
 
 テストはフェイク埋め込みとフェイクの Gemini API を使うため、API キーなしで実行できます。
 
+## 評価用質問セット
+
+検索と回答の質を測るための、質問と正解の一覧です。講義資料に由来するため、`data/evaluation/`
+（`.gitignore` 済み）に置き、コミットしないでください。
+
+```json
+{
+  "source_index_sha256": "<配布された index.sqlite の SHA-256>",
+  "questions": [
+    {
+      "id": "q01",
+      "kind": "in_scope",
+      "question": "勾配降下法とは何ですか？",
+      "scope": {"type": "lecture", "course_slug": "<コース>", "lecture_slug": "<講義>"},
+      "expected_block_groups": [["<ブロックの ID>", "<同じ内容の別のブロックの ID>"]],
+      "answer_points": "損失が小さくなる向きに重みを更新する"
+    },
+    {
+      "id": "q02",
+      "kind": "out_of_scope",
+      "question": "おいしいカレーの作り方は？",
+      "scope": {"type": "course", "course_slug": "<コース>"}
+    }
+  ]
+}
+```
+
+- `kind`: `in_scope` は教材に答えがある質問、`out_of_scope` は教材に答えがない質問（ないと伝えるのが正解）
+- `expected_block_groups`: 引用してほしいブロックの組の一覧。同じ内容が複数の教材にあるため、
+  1 組の中のどれか 1 つを引用すれば、その組を引用できたとみなします
+- `answer_points`: 正解に含まれているべき要点
+
+```bash
+# 期待するブロックを探す（ほぼ同じ内容のブロックは「同じ内容」としてまとめて出る）
+uv run python scripts/search_blocks.py "勾配降下法 学習率" --lecture <講義>
+
+# 形式と、索引との組み合わせを確かめる
+uv run python scripts/check_question_set.py data/evaluation/questions.json
+```
+
 ## 構成
 
 ```
@@ -342,6 +382,9 @@ src/infrastructure/
   retrieval/sqlite_retriever.py  # keyword / vector の Retriever 実装
 scripts/build_index.py         # 索引ビルド CLI
 scripts/check_settings.py      # pnpm dev の事前チェック（サーバと同じ設定の読み込みで確かめる）
+src/evaluation/                # 評価用質問セットの読み込み・索引との照合・ブロック検索
+scripts/search_blocks.py       # 質問セットの「期待するブロック」を探す CLI
+scripts/check_question_set.py  # 質問セットの形式と、索引との組み合わせを確かめる CLI
 ```
 
 検索の挙動は matsuolab/quri の検索ツールに合わせています:
