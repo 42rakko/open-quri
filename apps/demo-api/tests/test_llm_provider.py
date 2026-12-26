@@ -1,5 +1,8 @@
 """LLM_PROVIDER ごとのチャットモデルと埋め込みの組み立てのテスト"""
 
+from typing import Any
+
+import boto3
 import pytest
 from pydantic_ai.models.bedrock import BedrockConverseModel
 from pydantic_ai.models.google import GoogleModel
@@ -7,7 +10,7 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 
 from src.config import AgentSettings
 from src.infrastructure.embeddings import BedrockEmbedder, GeminiEmbedder, OpenAIEmbedder
-from src.infrastructure.llm_provider import create_llm_provider
+from src.infrastructure.llm_provider import BedrockLlmProvider, create_llm_provider
 
 
 class TestCreateLlmProvider:
@@ -50,6 +53,25 @@ class TestCreateLlmProvider:
         assert isinstance(model, BedrockConverseModel)
         assert model.model_name == "us.amazon.nova-lite-v1:0"
         assert isinstance(provider.create_embedder(), BedrockEmbedder)
+
+    def test_Bedrockの埋め込みはスロットリングに合わせて呼び出しを遅くし10回まで試す(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("AWS_PROFILE", raising=False)
+        monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
+        monkeypatch.setenv("AWS_CONFIG_FILE", "/dev/null")
+        created: list[Any] = []
+        real_client = boto3.client
+
+        def recording_client(*args: Any, **kwargs: Any) -> Any:
+            created.append(real_client(*args, **kwargs))
+            return created[-1]
+
+        monkeypatch.setattr("src.infrastructure.llm_provider.boto3.client", recording_client)
+
+        BedrockLlmProvider("us-east-1").create_embedder()
+
+        assert created[0].meta.config.retries == {"mode": "adaptive", "total_max_attempts": 10}
 
     @pytest.mark.parametrize(
         ("settings", "expected"),
