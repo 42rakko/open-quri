@@ -90,6 +90,10 @@ JSONL には同じ中身を 1 回の質問につき 1 行で書きます。タ�
 `answer_basis.declared` が `false` なら、AI は申告せずに答えています。システムプロンプトの全文は、
 同じハッシュで初めて出たときだけ `data/prompts/<hash>.txt` に書きます。
 
+`embedding_input_tokens` は、検索の質問文を埋め込みに変えたときの入力トークン数の合計です。回答の生成の
+トークン数（`usage`）には含みません。数えるのは `LLM_PROVIDER=bedrock` のときだけです。`0` はベクトル検索を
+使わなかったこと、`null` は数えていないこと（OpenAI と Gemini）を表します。
+
 `traces.jsonl` には質問の文面が入るため、コミットしないでください（`.gitignore` 済み）。
 
 `jq` で分類したり数えたりできます。

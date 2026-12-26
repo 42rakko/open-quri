@@ -322,9 +322,9 @@ SSE だけでは、ブロック単位の出典が取れない。SSE の `source-
 - 費用は、回答の生成、検索用の埋め込み、Judge に分けて集計する。
 - 検索用の埋め込みの費用: 今の `BedrockEmbedder` は、Bedrock の応答からベクトルだけを取り出し、入力トークン数を捨てている（[embeddings.py](../../apps/demo-api/src/infrastructure/embeddings.py) の `_invoke`）。Titan の応答に含まれる入力トークン数（`inputTextTokenCount`）を取り出し、質問ごとに合計して記録する。回答の生成のトークン数（トレースの `usage`）とは分けて記録する。
   - `BedrockEmbedder` はアプリ全体で 1 つを共有し、並んだリクエストから同時に呼ばれる。そのため、合計をインスタンス変数には持たない。`trace_log.py` と同じく `ContextVar` を使い、リクエストごとに分けて数える。
-  - 設計の注意: `BedrockEmbedder.embed` は `asyncio.to_thread` で同期の `_invoke` を呼ぶ。ワーカースレッドの中で `ContextVar.set()` を呼んでも、呼び出し元のコルーチンには反映されない。そのため、リクエストの開始時に、変更できる集計用のオブジェクトを `ContextVar` に置くか（`trace_log.py` の `_pending` と同じ方式）、`_invoke` の戻り値でトークン数をコルーチンの側に返して足す。
-  - 「検索 0 回（0）」と「計測しない（なし）」を区別する。Nova がベクトル検索を一度も呼ばずに答えれば、埋め込みのトークン数は正当な 0 になる。一方、OpenAI や Gemini は計測しない。同じ 0 にすると、「費用 0」と区別できない。トレースの項目は、計測するプロバイダ（Bedrock）では 0 以上の整数、計測しないプロバイダでは `None` にする。計測するかどうかは、`LlmProvider` の側で決める（`strip_thinking_tags` と同様）。集計では `None` を 0 とみなさず、「未計測」と表示する。
-  - 記録の方法: トレースに項目を足す。SSE とトレースを `sequence_id` で突き合わせる仕組みがあり、読み取りが 1 か所で済むため。demo-api の変更として TDD で行う。
+  - 設計の注意: `BedrockEmbedder.embed` は `asyncio.to_thread` で同期の `_invoke` を呼ぶ。ワーカースレッドの中で `ContextVar.set()` を呼んでも、呼び出し元のコルーチンには反映されない。そのため、`_invoke` の戻り値でトークン数をコルーチンの側に返す。エージェントは検索のツールも別のタスクで動かすので、リクエストの開始時に 1 つのリストを `ContextVar` に置き、そこに足していく（`trace_log.py` の `_pending` と同じ方式）。
+  - 「検索 0 回（0）」と「計測しない（なし）」を区別する。Nova がベクトル検索を一度も呼ばずに答えれば、埋め込みのトークン数は正当な 0 になる。一方、OpenAI や Gemini は計測しない。同じ 0 にすると、「費用 0」と区別できない。トレースの項目は、計測するプロバイダ（Bedrock）では 0 以上の整数、計測しないプロバイダでは `None` にする。数える部品（`InputTokenCounter`）を `Embedder` に持たせ、計測しない `Embedder` では `None` にする。計測の宣言と実際に数える処理を分けると、「計測すると宣言したのに数えていない」状態ができるため、1 つにまとめる。集計では `None` を 0 とみなさず、「未計測」と表示する。
+  - 記録の方法: トレースに項目（`embedding_input_tokens`）を足す。SSE とトレースを `sequence_id` で突き合わせる仕組みがあり、読み取りが 1 か所で済むため。demo-api の変更として TDD で行う。
 - 回答の生成の `usage` は、1 問の中のエージェントの実行と、図の確認（figure review）の分を合計した値（[pydantic_ai_engine.py](../../packages/chat-core/src/quri_chat_core/infrastructure/pydantic_ai_engine.py) で合算している）。P0 では 1 つのモデルしか使わないので、この合計に単価を掛ければよい。P2 でタスクごとにモデルを使い分けると、モデルごとに分けて記録する必要が出る。その記録の分け方は、P2 の個別計画書で見直す。
 - Judge の費用は評価のためのものなので、サービスの利用費（1 質問あたりの費用、O-4 のコスト試算）には含めない。
 - 集計: 平均と p95。モデルの単価表から、1 質問あたりの費用を出す。
@@ -387,8 +387,8 @@ SSE だけでは、ブロック単位の出典が取れない。SSE の `source-
 | 1 | `docs/plan` | `main`（8820614） | 全体計画書、この計画書、CLAUDE.md の「Plan first」、`.gitignore`（発注書 PDF の除外）。CLAUDE.md は本来 open-quri と非公開の利用側リポジトリで共有する指示なので、最終課題専用の記述を含むことを PR の説明に書き添える | マージ済み（PR #1、#2） |
 | 2 | `feat/bedrock-provider` | `main` | Bedrock 対応（コミット済み）。T2 の疎通確認の結果と修正を追加する | マージ済み（PR #3） |
 | 計画 | `docs/t4-decisions` | `main` | T4 の確認事項の決定と、レビューの反映（この計画書の更新）。実装の PR に先立って、`main` にマージする | マージ済み（PR #5） |
-| 3 | `feat/reembed-index` | `main` | T3 の再埋め込み script（案 B） | レビュー中（PR #4） |
-| 4a | `feat/embedding-token-usage` | `main` | 検索用の埋め込みのトークン数をトレースに記録する（demo-api の変更） | 未着手 |
+| 3 | `feat/reembed-index` | `main` | T3 の再埋め込み script（案 B） | マージ済み（PR #4） |
+| 4a | `feat/embedding-token-usage` | `main` | 検索用の埋め込みのトークン数をトレースに記録する（demo-api の変更） | 作業中 |
 | 4b | `feat/eval-harness` | `main`（3・4a のマージ後） | T4 の測定スクリプト、採点、ブロック検索と人手採点の script | 未着手 |
 | 5 | `docs/baseline` | `main` | T5 のベースラインの結果 | 未着手 |
 | 6 | `docs/inventory-ideas` | `main` | T6 の棚卸しとアイデア | 未着手 |

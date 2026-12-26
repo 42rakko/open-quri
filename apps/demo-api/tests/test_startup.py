@@ -207,7 +207,7 @@ class TestBuildTraceLog:
     ) -> None:
         monkeypatch.delenv("QURI_TRACE", raising=False)
 
-        assert build_trace_log(AgentSettings(_env_file=None)) is None
+        assert build_trace_log(AgentSettings(_env_file=None), embedding_tokens=None) is None
 
     def test_QURI_TRACE_1ならQURI_TRACE_FILEに書き出す(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -229,7 +229,7 @@ class TestBuildTraceLog:
             output_tokens=1,
         )
 
-        trace_log = build_trace_log(AgentSettings(_env_file=None))
+        trace_log = build_trace_log(AgentSettings(_env_file=None), embedding_tokens=None)
         assert trace_log is not None
         trace_log.begin()
         trace_log.receive(record)

@@ -7,6 +7,7 @@ demo-api を動かすためのもの。どちらもクエリ埋め込みは利�
 
 import asyncio
 import json
+from contextvars import ContextVar
 from typing import Any, Literal, Protocol
 
 from google import genai
@@ -24,12 +25,47 @@ BEDROCK_EMBEDDING_MODEL = EmbeddingModel(name="amazon.titan-embed-text-v2:0", di
 _BEDROCK_MAX_CONCURRENCY = 8
 
 
+class InputTokenCounter:
+    """埋め込みの入力トークン数を、質問（リクエスト）ごとに分けて合計する
+
+    Embedder はアプリ全体で 1 つを共有し、並んだリクエストから同時に呼ばれるので、合計は
+    ContextVar に置く。エージェントは検索のツールを別のタスクで動かし、そこで ContextVar に
+    set した値は元のタスクに戻らないため、begin で置いた 1 つのリストに足していく。
+    """
+
+    def __init__(self) -> None:
+        self._counts: ContextVar[list[int] | None] = ContextVar(
+            "embedding_input_token_counts", default=None
+        )
+
+    def begin(self) -> None:
+        """この質問のトークン数を 0 から数え始める"""
+        self._counts.set([])
+
+    def add(self, tokens: int) -> None:
+        """トークン数を足す。索引づくりのように、数え始めていない呼び出しでは何もしない"""
+        counts = self._counts.get()
+        if counts is not None:
+            counts.append(tokens)
+
+    def finish(self) -> int:
+        """数え終えて、begin からの合計を返す"""
+        counts = self._counts.get() or []
+        self._counts.set(None)
+        return sum(counts)
+
+
 class Embedder(Protocol):
     """テキストを埋め込みベクトルに変換するコンポーネントの Protocol"""
 
     @property
     def model(self) -> EmbeddingModel:
         """生成する埋め込みの種類（索引に記録し、検索時に索引と照合する）"""
+        ...
+
+    @property
+    def input_token_counter(self) -> InputTokenCounter | None:
+        """入力トークン数の数え手。数えない Embedder は None（0 トークンと区別する）"""
         ...
 
     async def embed(self, text: str) -> list[float]:
@@ -45,6 +81,7 @@ class OpenAIEmbedder:
     """OpenAI Embeddings API による Embedder 実装"""
 
     model = OPENAI_EMBEDDING_MODEL
+    input_token_counter = None
 
     def __init__(self, client: AsyncOpenAI):
         self._client = client
@@ -67,6 +104,7 @@ class GeminiEmbedder:
     """
 
     model = GEMINI_EMBEDDING_MODEL
+    input_token_counter = None
 
     def __init__(self, client: genai.Client):
         self._client = client
@@ -106,20 +144,25 @@ class BedrockEmbedder:
     def __init__(self, client: Any):
         self._client = client
         self._semaphore = asyncio.Semaphore(_BEDROCK_MAX_CONCURRENCY)
+        self.input_token_counter = InputTokenCounter()
 
     async def embed(self, text: str) -> list[float]:
         async with self._semaphore:
-            return await asyncio.to_thread(self._invoke, text)
+            vector, input_tokens = await asyncio.to_thread(self._invoke, text)
+        self.input_token_counter.add(input_tokens)
+        return vector
 
     async def embed_batch(self, texts: list[str]) -> list[list[float]]:
         # gather は入力順に結果を返す
         return list(await asyncio.gather(*(self.embed(t) for t in texts)))
 
-    def _invoke(self, text: str) -> list[float]:
+    def _invoke(self, text: str) -> tuple[list[float], int]:
+        """埋め込みと、Titan が数えた入力トークン数を返す"""
         resp = self._client.invoke_model(
             modelId=self.model.name,
             body=json.dumps(
                 {"inputText": text, "dimensions": self.model.dimensions, "normalize": True}
             ),
         )
-        return json.loads(resp["body"].read())["embedding"]
+        payload = json.loads(resp["body"].read())
+        return payload["embedding"], payload["inputTextTokenCount"]

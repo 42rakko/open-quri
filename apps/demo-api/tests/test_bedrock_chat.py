@@ -6,18 +6,20 @@ create_app が、提供元の宣言（strip_thinking_tags）をチャットエ�
 同じ形の文を返す FunctionModel を使う。
 """
 
+import json
 import sqlite3
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.models import Model
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 
 from src.config import AgentSettings
-from src.infrastructure.embeddings import BEDROCK_EMBEDDING_MODEL, Embedder
+from src.infrastructure.embeddings import BEDROCK_EMBEDDING_MODEL, BedrockEmbedder, Embedder
 from src.infrastructure.index_builder import build_index
 from src.infrastructure.index_db import connect_index
 from src.main import create_app
@@ -88,3 +90,76 @@ class TestBedrockChat:
         assert text == "パーセプトロンは最も単純なニューラルネットワークです。"
         saved = [m["content"] for m in thread["messages"] if m["role"] == "assistant"]
         assert saved == ["パーセプトロンは最も単純なニューラルネットワークです。"]
+
+
+class _FakeTitanBody:
+    def read(self) -> bytes:
+        return json.dumps(
+            {"embedding": [1.0] * BEDROCK_EMBEDDING_MODEL.dimensions, "inputTextTokenCount": 7}
+        ).encode()
+
+
+class _FakeTitanRuntime:
+    """どの入力にも 7 トークンと答える、boto3 クライアントの代役"""
+
+    def invoke_model(self, **_kwargs: Any) -> dict[str, Any]:
+        return {"body": _FakeTitanBody()}
+
+
+class _VectorSearchingProvider(_NovaLikeProvider):
+    """ベクトル検索を 1 回呼んでから答える LlmProvider。埋め込みは本物の BedrockEmbedder を使う"""
+
+    def create_chat_model(self, model_name: str) -> Model:  # noqa: ARG002 -- LlmProvider の形
+        async def stream(
+            messages: list[ModelMessage], _info: AgentInfo
+        ) -> AsyncIterator[str | DeltaToolCalls]:
+            last = messages[-1]
+            searched = isinstance(last, ModelRequest) and any(
+                isinstance(part, ToolReturnPart) for part in last.parts
+            )
+            if searched:
+                yield "パーセプトロンは最も単純なニューラルネットワークです。"
+            else:
+                yield {
+                    0: DeltaToolCall(name="vector_search", json_args='{"query": "単純なモデル"}')
+                }
+
+        return FunctionModel(stream_function=stream)
+
+    def create_embedder(self) -> Embedder:
+        return BedrockEmbedder(_FakeTitanRuntime())
+
+
+class TestBedrockChatTrace:
+    @pytest.mark.parametrize(
+        ("provider", "expected"), [(_VectorSearchingProvider(), 7), (_NovaLikeProvider(), None)]
+    )
+    async def test_検索の埋め込みの入力トークン数をトレースに残し数えない提供元ではnullにする(
+        self,
+        bedrock_index_conn: sqlite3.Connection,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        provider: _NovaLikeProvider,
+        expected: int | None,
+    ) -> None:
+        monkeypatch.delenv("AWS_PROFILE", raising=False)
+        trace_file = tmp_path / "traces.jsonl"
+        settings = AgentSettings(
+            llm_provider="bedrock",
+            answer_agent_model_name="us.amazon.nova-lite-v1:0",
+            chat_db_path=str(tmp_path / "chat.sqlite"),
+            materials_dir=str(tmp_path / "materials"),
+            quri_trace=True,
+            quri_trace_file=str(trace_file),
+        )
+        app = create_app(settings, index_conn=bedrock_index_conn, llm_provider=provider)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as c:
+            response = await c.post(
+                "/v1/chat",
+                json={"message": "パーセプトロンとは？", "request_token": _REQUEST_TOKEN},
+            )
+
+        assert response.status_code == 200
+        (line,) = trace_file.read_text(encoding="utf-8").splitlines()
+        assert json.loads(line)["embedding_input_tokens"] == expected

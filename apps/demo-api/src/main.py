@@ -19,6 +19,7 @@ from src.application.chat import ChatUseCase
 from src.config import AgentSettings, LlmProviderName
 from src.infrastructure.catalog_query_service import CatalogQueryService
 from src.infrastructure.chat_db import init_chat_db
+from src.infrastructure.embeddings import InputTokenCounter
 from src.infrastructure.index_db import connect_index, ensure_index_embedding_model
 from src.infrastructure.llm_provider import LlmProvider, create_llm_provider
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
@@ -58,7 +59,9 @@ def validate_settings(settings: AgentSettings) -> None:
         )
 
 
-def build_trace_log(settings: AgentSettings) -> TraceLog | None:
+def build_trace_log(
+    settings: AgentSettings, *, embedding_tokens: InputTokenCounter | None
+) -> TraceLog | None:
     """QURI_TRACE=1 のときだけ、回答までの流れを書き出す TraceLog を作る"""
     if not settings.quri_trace:
         return None
@@ -67,6 +70,7 @@ def build_trace_log(settings: AgentSettings) -> TraceLog | None:
         # 起動時に開いた索引を、回答に使った索引の版として記録する
         index=IndexVersion.of(Path(settings.index_db_path)),
         out=sys.stdout,
+        embedding_tokens=embedding_tokens,
     )
 
 
@@ -109,7 +113,6 @@ def create_app(
     # インフラ層の構築
     catalog_service = CatalogQueryService(_index_conn, public_base_url=settings.public_base_url)
     thread_repo = SqliteThreadRepository(chat_conn)
-    trace_log = build_trace_log(settings)
 
     # エンジン構築（テスト時は注入されたエンジンを使用）
     if chat_engine is None:
@@ -119,6 +122,7 @@ def create_app(
         embedder = llm_provider.create_embedder()
         # IndexEmbeddingModelMismatchError を伝播（違うモデルの埋め込みでは検索が的外れになる）
         ensure_index_embedding_model(_index_conn, embedder.model)
+        trace_log = build_trace_log(settings, embedding_tokens=embedder.input_token_counter)
         # ツール名・説明は matsuolab/quri の検索ツール（keyword_search_tool / material_search_tool）と同一にする
         keyword_factory = build_retrieval_tool_factory(
             SqliteKeywordRetriever(_index_conn),
@@ -147,6 +151,8 @@ def create_app(
             trace_sink=trace_log.receive if trace_log is not None else None,
             strip_thinking_tags=llm_provider.strip_thinking_tags,
         )
+    else:
+        trace_log = build_trace_log(settings, embedding_tokens=None)
 
     # アプリケーション層の構築
     use_case = ChatUseCase(thread_repo, chat_engine, catalog_service, trace_recorder=trace_log)
