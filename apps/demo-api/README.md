@@ -369,6 +369,35 @@ uv run python scripts/search_blocks.py "勾配降下法 学習率" --lecture <�
 uv run python scripts/check_question_set.py data/evaluation/questions.json
 ```
 
+## 回答を測る
+
+評価用質問セットを起動中の demo-api に 1 問ずつ送り、速さ・費用・正しさを測ります。採点は
+Bedrock のモデル（Judge）が行います。結果は回答の本文を含むので、`data/evaluation/` に置き、
+コミットしないでください。
+
+```bash
+# 1. 測定ごとに新しいトレースファイルを指定して、demo-api を起動する（.env は LLM_PROVIDER=bedrock）
+QURI_TRACE=1 QURI_TRACE_FILE=data/evaluation/run1.trace.jsonl AWS_PROFILE=<プロファイル> \
+  uv run uvicorn "src.main:create_app" --factory --host 127.0.0.1 --port 8001
+
+# 2. 別のターミナルで測る。終わると、集計を Markdown の表で表示する
+AWS_PROFILE=<プロファイル> uv run python scripts/measure_answers.py data/evaluation/questions.json \
+  --trace data/evaluation/run1.trace.jsonl --output data/evaluation/run1.jsonl
+
+# 3. Judge の妥当性を確かめるため、10 問を人が採点し、Judge との一致率を見る
+uv run python scripts/grade_answers.py data/evaluation/run1.jsonl --output data/evaluation/run1.human.json
+uv run python scripts/summarize_measurement.py data/evaluation/run1.jsonl \
+  --human data/evaluation/run1.human.json
+
+# Judge を変えて採点し直す（回答は作り直さない）。--only-ungraded なら、採点不能の質問だけを埋める
+AWS_PROFILE=<プロファイル> uv run python scripts/rescore_answers.py data/evaluation/run1.jsonl \
+  --output data/evaluation/run1.rescored.jsonl --judge-model <モデル ID>
+```
+
+- エラーやタイムアウト（90 秒）で答えが返らなければ「失敗」とし、不正解に数えます。速さと費用の集計からは外します
+- Judge が採点できなければ「採点不能」とし、正答率の分母から外します
+- 測定どうしを比べるときは、質問セットの SHA-256 と Judge が同じであることを確かめてください
+
 ## 構成
 
 ```
@@ -382,9 +411,13 @@ src/infrastructure/
   retrieval/sqlite_retriever.py  # keyword / vector の Retriever 実装
 scripts/build_index.py         # 索引ビルド CLI
 scripts/check_settings.py      # pnpm dev の事前チェック（サーバと同じ設定の読み込みで確かめる）
-src/evaluation/                # 評価用質問セットの読み込み・索引との照合・ブロック検索
+src/evaluation/                # 評価用質問セット、回答の測定・採点・集計
 scripts/search_blocks.py       # 質問セットの「期待するブロック」を探す CLI
 scripts/check_question_set.py  # 質問セットの形式と、索引との組み合わせを確かめる CLI
+scripts/measure_answers.py     # demo-api の回答を測る CLI
+scripts/rescore_answers.py     # 保存済みの回答を採点し直す CLI
+scripts/grade_answers.py       # 回答の一部を人が採点する CLI
+scripts/summarize_measurement.py  # 測定結果を集計する CLI
 ```
 
 検索の挙動は matsuolab/quri の検索ツールに合わせています:
