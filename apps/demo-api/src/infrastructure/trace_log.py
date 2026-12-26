@@ -24,6 +24,8 @@ from quri_chat_core.domain.value_objects.thread_id import ThreadId
 from quri_chat_core.infrastructure.agent_run_state import RejectionReason
 from quri_chat_core.infrastructure.trace_record import TraceRecord
 
+from src.infrastructure.embeddings import InputTokenCounter
+
 logger = logging.getLogger(__name__)
 
 _LABEL_WIDTH = 13
@@ -65,8 +67,12 @@ def format_trace_json(
     thread_id: ThreadId,
     sequence_id: SequenceId,
     index: IndexVersion,
+    embedding_input_tokens: int | None,
 ) -> dict[str, Any]:
-    """記録を JSONL の 1 行ぶんにする。jq で 1 行ずつ読めるよう、入れ子は浅く保つ"""
+    """記録を JSONL の 1 行ぶんにする。jq で 1 行ずつ読めるよう、入れ子は浅く保つ
+
+    embedding_input_tokens は、数えない Embedder なら None、検索で埋め込みを使わなければ 0。
+    """
     basis = record.answer_basis
     return {
         "ts": _local_time(record.started_at),
@@ -121,6 +127,7 @@ def format_trace_json(
         "answer_chars": len(record.answer),
         "elapsed_s": round(record.elapsed_s, 1),
         "usage": {"input_tokens": record.input_tokens, "output_tokens": record.output_tokens},
+        "embedding_input_tokens": embedding_input_tokens,
     }
 
 
@@ -195,8 +202,16 @@ class TraceLog:
     prompts/<hash>.txt に書く。
     """
 
-    def __init__(self, *, trace_file: Path, index: IndexVersion, out: TextIO):
+    def __init__(
+        self,
+        *,
+        trace_file: Path,
+        index: IndexVersion,
+        out: TextIO,
+        embedding_tokens: InputTokenCounter | None,
+    ):
         self._trace_file = trace_file
+        self._embedding_tokens = embedding_tokens
         self._prompts_dir = trace_file.parent / "prompts"
         self._index = index
         self._out = out
@@ -207,6 +222,8 @@ class TraceLog:
     def begin(self) -> None:
         """この質問の記録を受け取る準備をする"""
         self._pending.set([])
+        if self._embedding_tokens is not None:
+            self._embedding_tokens.begin()
 
     def receive(self, record: TraceRecord) -> None:
         """エンジンの trace_sink。記録を、保存した会話の ID がそろうまで預かる"""
@@ -220,18 +237,37 @@ class TraceLog:
         """預かった記録に会話の ID を足して書き出す"""
         records = self._pending.get() or []
         self._pending.set(None)
+        embedding_input_tokens = (
+            self._embedding_tokens.finish() if self._embedding_tokens is not None else None
+        )
         for record in records:
             try:
-                self._write(record, thread_id=thread_id, sequence_id=sequence_id)
+                self._write(
+                    record,
+                    thread_id=thread_id,
+                    sequence_id=sequence_id,
+                    embedding_input_tokens=embedding_input_tokens,
+                )
             except OSError:
                 # トレースを書けなくても、受講生への回答は止めない
                 logger.exception("トレースを書き出せませんでした: %s", self._trace_file)
 
-    def _write(self, record: TraceRecord, *, thread_id: ThreadId, sequence_id: SequenceId) -> None:
+    def _write(
+        self,
+        record: TraceRecord,
+        *,
+        thread_id: ThreadId,
+        sequence_id: SequenceId,
+        embedding_input_tokens: int | None,
+    ) -> None:
         self._out.write(format_trace_text(record))
         self._out.flush()
         line = format_trace_json(
-            record, thread_id=thread_id, sequence_id=sequence_id, index=self._index
+            record,
+            thread_id=thread_id,
+            sequence_id=sequence_id,
+            index=self._index,
+            embedding_input_tokens=embedding_input_tokens,
         )
         self._trace_file.parent.mkdir(parents=True, exist_ok=True)
         with self._trace_file.open("a", encoding="utf-8") as file:

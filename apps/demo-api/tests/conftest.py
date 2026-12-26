@@ -102,6 +102,7 @@ class FakeEmbedder:
 
     def __init__(self, model: EmbeddingModel = FAKE_EMBEDDING_MODEL):
         self.model = model
+        self.input_token_counter = None
 
     async def embed(self, text: str) -> list[float]:
         return self._vector(text)

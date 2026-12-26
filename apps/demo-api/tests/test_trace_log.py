@@ -28,6 +28,7 @@ from quri_chat_core.infrastructure.trace_record import (
 from src.application.catalog import ScopeResolver
 from src.application.chat import ChatInput, ChatUseCase
 from src.infrastructure.chat_db import init_chat_db
+from src.infrastructure.embeddings import InputTokenCounter
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
 from src.infrastructure.trace_log import (
     IndexVersion,
@@ -85,7 +86,13 @@ class TestFormatTraceJson:
     def test_1回の質問を平らなJSONの1行ぶんにする(self) -> None:
         record = _record()
 
-        line = format_trace_json(record, thread_id=THREAD_ID, sequence_id=SEQUENCE_ID, index=INDEX)
+        line = format_trace_json(
+            record,
+            thread_id=THREAD_ID,
+            sequence_id=SEQUENCE_ID,
+            index=INDEX,
+            embedding_input_tokens=21,
+        )
 
         assert line == {
             "ts": record.started_at.astimezone().isoformat(timespec="seconds"),
@@ -128,6 +135,7 @@ class TestFormatTraceJson:
             "answer_chars": 1234,
             "elapsed_s": 12.3,
             "usage": {"input_tokens": 8123, "output_tokens": 912},
+            "embedding_input_tokens": 21,
         }
 
     def test_申告がなかった回答はdeclaredをfalseにする(self) -> None:
@@ -136,6 +144,7 @@ class TestFormatTraceJson:
             thread_id=THREAD_ID,
             sequence_id=SEQUENCE_ID,
             index=INDEX,
+            embedding_input_tokens=0,
         )
 
         assert line["answer_basis"] == {"declared": False}
@@ -146,6 +155,7 @@ class TestFormatTraceJson:
             thread_id=THREAD_ID,
             sequence_id=SEQUENCE_ID,
             index=IndexVersion(path="data/index.sqlite", modified_at=None),
+            embedding_input_tokens=0,
         )
 
         assert line["versions"]["index"] == {"path": "data/index.sqlite", "modified_at": None}
@@ -197,8 +207,15 @@ class TestFormatTraceText:
         assert f"              {CITED_ID}  表示可（visible）でない ID\n" in text
 
 
-def _trace_log(tmp_path: Path, out: io.StringIO) -> TraceLog:
-    return TraceLog(trace_file=tmp_path / "data" / "traces.jsonl", index=INDEX, out=out)
+def _trace_log(
+    tmp_path: Path, out: io.StringIO, *, embedding_tokens: InputTokenCounter | None = None
+) -> TraceLog:
+    return TraceLog(
+        trace_file=tmp_path / "data" / "traces.jsonl",
+        index=INDEX,
+        out=out,
+        embedding_tokens=embedding_tokens,
+    )
 
 
 class TestTraceLog:
@@ -213,9 +230,29 @@ class TestTraceLog:
 
         lines = (tmp_path / "data" / "traces.jsonl").read_text(encoding="utf-8").splitlines()
         assert [json.loads(line) for line in lines] == [
-            format_trace_json(record, thread_id=THREAD_ID, sequence_id=SEQUENCE_ID, index=INDEX)
+            format_trace_json(
+                record,
+                thread_id=THREAD_ID,
+                sequence_id=SEQUENCE_ID,
+                index=INDEX,
+                embedding_input_tokens=None,
+            )
         ]
         assert out.getvalue() == format_trace_text(record)
+
+    def test_質問ごとに埋め込みの入力トークン数を分けて書く(self, tmp_path: Path) -> None:
+        counter = InputTokenCounter()
+        trace_log = _trace_log(tmp_path, io.StringIO(), embedding_tokens=counter)
+
+        for tokens in ((12, 9), ()):
+            trace_log.begin()
+            for count in tokens:
+                counter.add(count)
+            trace_log.receive(_record())
+            trace_log.complete(thread_id=THREAD_ID, sequence_id=SEQUENCE_ID)
+
+        lines = (tmp_path / "data" / "traces.jsonl").read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line)["embedding_input_tokens"] for line in lines] == [21, 0]
 
     def test_質問ごとにJSONLへ追記する(self, tmp_path: Path) -> None:
         trace_log = _trace_log(tmp_path, io.StringIO())
