@@ -11,6 +11,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from botocore.exceptions import BotoCoreError, ClientError
+
 from src.infrastructure.embeddings import Embedder
 from src.infrastructure.index_db import EmbeddingModel, connect_index, get_index_meta
 from src.infrastructure.retrieval.sqlite_retriever import _blob_to_embedding, _embedding_to_blob
@@ -157,7 +159,6 @@ async def reembed_index(
     src_conn = connect_index(source_path)
     src_conn.close()
 
-    source_sha256 = _sha256_file(source_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.NamedTemporaryFile(
@@ -171,6 +172,8 @@ async def reembed_index(
     try:
         # 配布原本が読み取り専用（0444 等）でも一時ファイルへ書き込めるよう中身だけを複製する
         shutil.copyfile(source_path, tmp_path)
+        # 記録するハッシュ値が、実際に使う中身と必ず一致するよう、複製した後のファイルから求める
+        source_sha256 = _sha256_file(tmp_path)
 
         conn = sqlite3.connect(tmp_path)
         try:
@@ -181,7 +184,11 @@ async def reembed_index(
             updates: list[tuple[bytes, int]] = []
             for start in range(0, len(chunk_rows), _EMBED_BATCH_SIZE):
                 batch = chunk_rows[start : start + _EMBED_BATCH_SIZE]
-                embeddings = await embedder.embed_batch([text for _, text in batch])
+                try:
+                    embeddings = await embedder.embed_batch([text for _, text in batch])
+                # 今使うのは Bedrock だけなので、その SDK の例外だけを扱う。ほかのプロバイダは必要になったときに足す
+                except (BotoCoreError, ClientError) as e:
+                    raise ReembedError(f"埋め込みの生成に失敗しました: {e}") from e
                 if len(embeddings) != len(batch):
                     raise ReembedVerificationError(
                         f"埋め込みの戻り件数が一致しません (found={len(embeddings)}, expected={len(batch)})"

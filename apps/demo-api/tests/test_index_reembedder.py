@@ -1,6 +1,7 @@
 """教材索引の再埋め込み（index_reembedder.py）の単体テスト"""
 
 import hashlib
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -196,6 +197,29 @@ class TestReembedIndex:
             assert get_index_meta(conn, "source_index_sha256") == _sha256(source_v2)
         finally:
             conn.close()
+
+    async def test_複製した中身のハッシュ値を記録する(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        source = _create_source_index(tmp_path / "index.distributed.sqlite")
+        newer = _create_source_index(
+            tmp_path / "newer.sqlite", extra_block_content="第 10 回の追加教材である。"
+        )
+        real_copyfile = shutil.copyfile
+
+        def copy_after_source_replaced(src: Path, dst: Path) -> Path:
+            # ハッシュ値の計算と複製の間に、配布原本が新しい版に替わった状況を作る
+            newer.replace(source)
+            return real_copyfile(src, dst)
+
+        monkeypatch.setattr(
+            "src.infrastructure.index_reembedder.shutil.copyfile", copy_after_source_replaced
+        )
+        output = tmp_path / "index.sqlite"
+
+        summary = await reembed_index(source, output, _FakeEmbedder(_TARGET_MODEL))
+
+        assert summary.source_index_sha256 == _sha256(source)
 
     async def test_配布原本が読み取り専用でも書き換わらない(self, tmp_path: Path) -> None:
         source = _create_source_index(tmp_path / "index.distributed.sqlite")

@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from botocore.exceptions import EndpointConnectionError
 
 from scripts.reembed_index import main
 from src.infrastructure.index_db import EmbeddingModel, create_index_schema
@@ -60,6 +61,30 @@ class _FakeEmbedder:
 
 
 class TestReembedIndexScript:
+    def test_API接続失敗を表示し既存の索引を保つ(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    ) -> None:
+        source = _create_minimal_index(tmp_path / "index.distributed.sqlite")
+        original = source.read_bytes()
+        output = tmp_path / "index.sqlite"
+        output.write_bytes(b"existing")
+
+        class FailingEmbedder(_FakeEmbedder):
+            async def embed_batch(self, _texts: list[str]) -> list[list[float]]:
+                raise EndpointConnectionError(endpoint_url="https://bedrock.example")
+
+        provider = MagicMock()
+        provider.create_embedder.return_value = FailingEmbedder()
+        monkeypatch.setattr("scripts.reembed_index.create_llm_provider", lambda _s: provider)
+
+        assert main(["--input", str(source), "--output", str(output)]) == 1
+        err = capsys.readouterr().err
+        assert "埋め込みの生成に失敗しました" in err
+        assert "bedrock.example" in err
+        assert source.read_bytes() == original
+        assert output.read_bytes() == b"existing"
+        assert not list(tmp_path.glob(".index.sqlite.*.tmp"))
+
     def test_Bedrockで存在しないAWS_PROFILEならログイン方法を示して失敗する(
         self,
         monkeypatch: pytest.MonkeyPatch,
