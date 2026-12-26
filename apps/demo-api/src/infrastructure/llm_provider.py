@@ -7,6 +7,7 @@
 from typing import Protocol
 
 import boto3
+from botocore.config import Config
 from google import genai
 from pydantic_ai.models import Model
 from pydantic_ai.models.bedrock import BedrockConverseModel
@@ -81,7 +82,11 @@ class BedrockLlmProvider:
         )
 
     def create_embedder(self) -> Embedder:
-        return BedrockEmbedder(boto3.client("bedrock-runtime", region_name=self._region_name))
+        # 索引の作成は数千件を続けて呼び、既定の再試行（3 回）では上限に当たって失敗する。adaptive は上限に合わせて呼び出しを遅くする
+        retry_config = Config(retries={"mode": "adaptive", "total_max_attempts": 10})
+        return BedrockEmbedder(
+            boto3.client("bedrock-runtime", region_name=self._region_name, config=retry_config)
+        )
 
 
 def create_llm_provider(settings: AgentSettings) -> LlmProvider:
