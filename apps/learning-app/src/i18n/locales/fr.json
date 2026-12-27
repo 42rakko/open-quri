@@ -298,6 +298,7 @@
   "quiz_submit_error_not_found_message": "Séance introuvable.",
   "quiz_submit_error_validation_message": "Un problème est survenu avec vos réponses. Veuillez recharger la page et réessayer.",
   "quiz_submit_error_disabled_message": "Les tests de compréhension ne sont plus disponibles pour ce cours. Veuillez retourner à la séance.",
+  "quiz_submit_error_question_changed_message": "Les questions ont été mises à jour pendant que vous répondiez, vos réponses n’ont donc pas pu être corrigées. Veuillez recommencer avec les nouvelles questions.",
   "quiz_submit_error_data_message": "Impossible de récupérer le résultat. Veuillez recharger la page et réessayer.",
   "quiz_submit_error_network_message": "Une erreur réseau est survenue. Vos réponses sont conservées : vous pouvez les renvoyer.",
   "quiz_submit_error_send_failed": "L’envoi a échoué. Veuillez réessayer.",

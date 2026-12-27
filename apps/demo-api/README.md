@@ -35,6 +35,8 @@ GEMINI_API_KEY=...                     # LLM_PROVIDER=gemini のとき必須
 ANSWER_AGENT_MODEL_NAME=gpt-5.6-luna   # 必須（LLM_PROVIDER のモデル名。Gemini なら例: gemini-3.5-flash-lite）
 INDEX_DB_PATH=data/index.sqlite        # 既定値
 CHAT_DB_PATH=data/chat.sqlite          # 既定値（gitignore 済み・使い捨て）
+QUIZ_QUESTIONS_DIR=data/quiz/questions # 既定値（理解度チェックの出題用の問題の置き場所）
+QUIZ_DB_PATH=data/quiz.sqlite          # 既定値（理解度チェックを受けた記録。gitignore 済み）
 MATERIALS_DIR=data/materials           # 既定値（教材ファイルの静的配信元）
 PUBLIC_BASE_URL=http://localhost:8001  # 既定値（教材ファイルの配信 URL に使う）
 CORS_ORIGINS=http://localhost:5173     # 既定値（learning-app の dev サーバ origin。複数はカンマ区切り）
@@ -148,9 +150,8 @@ VITE_API_BASE_URL=http://localhost:8001 pnpm dev   # http://localhost:5173
 - **教材ファイルの配信**: 教材本文は `MATERIALS_DIR` から `GET /static/materials/<file>` で配信されます。
   検索対象に索引化できるのは `.txt` / `.md` のみですが、ビューア表示用のファイルとしては
   `manifest.json` の `file` に置いた任意形式が静的配信されます。
-- **未提供の機能**: 以下は open-quri では提供しておらず、該当 API はスタブ応答または未実装になります。
+- **未提供の機能**: 以下は open-quri では提供しておらず、該当 API は未実装です。
   いずれも画面は壊れず（サイレント劣化）、それ以外の受講者向け機能は通しで動作します。
-  - 理解度チェック（クイズ）… スタブ応答（`422` / 空）
   - 講師質問インボックス（`/v1/users/me/instructor-questions`）… 未実装（`404` → インボックス空表示）
   - 推薦トピック（`/v1/users/me/recommended-topics`）… 未実装（`404` → 推薦 pill / サジェスト非表示）
 
@@ -398,6 +399,60 @@ AWS_PROFILE=<プロファイル> uv run python scripts/rescore_answers.py data/e
 - Judge が採点できなければ「採点不能」とし、正答率の分母から外します
 - 測定どうしを比べるときは、質問セットの SHA-256 と Judge が同じであることを確かめてください
 
+## 理解度チェックを出題する
+
+`QUIZ_QUESTIONS_DIR` に講義ごとの問題ファイル（JSON）を置くと、learning-app の講義の画面から理解度チェックを
+受けられます。問題は起動時に読むので、置いたり直したりしたら起動し直してください。形式が正しくないファイルが
+あると、ファイル名を示すエラーで起動に失敗します。
+
+この README とルートの README から作ったサンプルが [`samples/quiz/`](samples/quiz) にあります。試すときは、
+`course_slug` と `lecture_slug` を手元の教材索引にある講義に書き換えて置いてください。
+
+```bash
+mkdir -p data/quiz/questions
+cp samples/quiz/open-quri-docs.json data/quiz/questions/
+```
+
+問題ファイルの形式:
+
+- `topics`: ちょうど 3 つ
+- `questions[].question_id`: 受けた記録と照らす ID。問題文や解説を直しても変えません
+- `questions[].correct_answer`: `yes` か `no`
+- `questions[].source`: 根拠にした教材のブロック
+- `questions[].state`: 省略すると `active`。一度出した問題は、過去の回答と照らせるように、ファイルから消さずに状態を変えます
+
+| `state` | 意味 | 出題 |
+|---|---|---|
+| `active` | 出題中 | する |
+| `retired` | 出題終了。過去の回答は有効 | しない |
+| `invalid` | 無効。誤りが見つかったので、過去の回答も使わない | しない |
+
+### 出題の決まり
+
+1 回に 10 問を、3 つのトピックに 3 問ずつ割り当てます。残りの 1 問は、初めて出たときに答えた問題（スキップと、あとで正解を変えた問題を除く）が
+最も少ないトピックに足します。トピックの中では、次の順に選びます。
+
+1. まだ出していない問題。「はい」と「いいえ」をできるだけ同じ数にします
+2. 直近の回答が、不正解かスキップだった問題
+3. 直近の回答が正解だった問題。最後に答えた日が古い順です
+
+受けた記録は `quiz.sqlite` に、そのときの問題文・正解・解説・根拠と一緒に保存します。あとで問題ファイルを直しても、
+過去の結果は変わりません。古い形の `quiz.sqlite` は、起動時に記録を残したまま今の形に直します。
+
+- 答えている間に問題文が変わった場合は採点せず、`error_code: quiz_question_changed` の `422` を返します。画面は、
+  問題を取り直して受け直すように案内します
+- 通信エラーのあとに同じ提出（`submission_id`）が再送されたら、新しい記録を作らず、保存済みの結果を返します
+
+### API 契約との違い
+
+demo-api には問題を管理する画面がないため、次の点が [`packages/contracts`](../../packages/contracts) の説明と違います。
+
+| 項目 | 契約の説明 | demo-api |
+|---|---|---|
+| 受けられる条件（`is_quiz_available`） | 公開済みの問題が 10 問以上 | どのトピックにも出題中の問題が 4 問以上あり、「はい」と「いいえ」が同じ数（問題の数が奇数なら差は 1 問） |
+| コースの無効化（`quiz_disabled`） | 運営が決める設定値 | 受けられる講義が 1 つもないコースだけ `true` |
+| 2 回目以降の出題 | 日数をあけて出し直す（間隔反復） | 日数は見ない。正解した問題は、最後に答えた日が古い順に出す |
+
 ## 理解度チェックの問題を作る
 
 教材のブロックから「はい・いいえ」の問題の候補を作り、人が確認したものだけを出題用にします。
@@ -452,11 +507,18 @@ uv run python scripts/export_questions.py <講義>
 src/infrastructure/
   index_db.py                  # index.sqlite のスキーマ・接続
   trace_log.py                 # トレースのターミナル・JSONL への書き出し（QURI_TRACE=1）
+  question_files.py            # 理解度チェックの問題ファイルの読み込み
+  quiz_db.py                   # quiz.sqlite（受けた記録）のスキーマ・接続
   index_builder.py             # manifest + テキスト教材 → 索引生成
   chunking.py                  # チャンク分割（matsuolab/quri の pipeline のコピー、150/20 トークン）
   embeddings.py                # Embedder Protocol と OpenAI / Gemini 実装
   llm_provider.py              # LLM_PROVIDER ごとのチャットモデルと Embedder の組み立て
   retrieval/sqlite_retriever.py  # keyword / vector の Retriever 実装
+src/application/
+  quiz.py                      # 理解度チェックの出題・採点・記録の読み出し
+  quiz_selection.py            # 出題する 10 問の選び方
+  quiz_session.py              # 受けた記録と採点
+samples/quiz/                  # 理解度チェックのサンプルの問題
 scripts/build_index.py         # 索引ビルド CLI
 scripts/check_settings.py      # pnpm dev の事前チェック（サーバと同じ設定の読み込みで確かめる）
 src/evaluation/                # 評価用質問セット、回答の測定・採点・集計

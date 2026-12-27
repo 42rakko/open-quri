@@ -19,6 +19,11 @@ QuizAnswerInput:
       type: integer
       minimum: 0
       description: 回答にかかった時間（ミリ秒）
+    question_text:
+      type: string
+      description: |
+        回答したときに表示していた問題文。今の問題文と違えば採点せず、
+        `error_code: quiz_question_changed` の422を返却する。省略時は照合しない。
 SubmitQuizRequest:
   type: object
   required:
@@ -29,6 +34,13 @@ SubmitQuizRequest:
       items:
         $ref: '#/QuizAnswerInput'
       description: 回答一覧（10問）
+    submission_id:
+      type: string
+      format: uuid
+      description: |
+        提出の識別子。クライアントが提出ごとに作り、再送では同じ値を送る。
+        同じ講義で保存済みの値なら、新しい記録を作らず保存済みの結果を返却する。
+        省略時は、送信のたびに新しい記録を作る。
 QuizAnswerResult:
   type: object
   required:

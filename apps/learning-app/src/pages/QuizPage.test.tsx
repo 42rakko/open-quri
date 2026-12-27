@@ -366,17 +366,17 @@ describe('QuizPage', () => {
     }
 
     /** POST のみインターセプトする fetch モックを生成する */
-    function createFetchMock(postHandler: () => Promise<Response>) {
-      return vi.fn((input: RequestInfo | URL) => {
+    function createFetchMock(postHandler: (request: Request) => Promise<Response>) {
+      return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-        if (url.includes('/quiz/sessions')) return postHandler()
+        if (url.includes('/quiz/sessions')) return postHandler(new Request(input, init))
         return globalThis.fetch(input)
       })
     }
 
     /** 開始→回答→送信まで進めるヘルパー */
-    async function answerAllAndSubmit(postHandler: () => Promise<Response>) {
+    async function answerAllAndSubmit(postHandler: (request: Request) => Promise<Response>) {
       setupMocks({ questionsResponse: [mockQuestions[0]] })
 
       renderQuizPage()
@@ -517,6 +517,87 @@ describe('QuizPage', () => {
         expect(screen.getByRole('button', { name: '再送信' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'やめる' })).toBeInTheDocument()
       })
+
+      vi.restoreAllMocks()
+    })
+
+    it('再送信では最初の送信と同じ submission_id と回答を送る', async () => {
+      // 保存に成功して応答だけ届かなかった場合に、記録が 2 つにならないようにするため
+      const bodies: Record<string, unknown>[] = []
+      await answerAllAndSubmit(async (request) => {
+        bodies.push(await request.json())
+        if (bodies.length === 1) throw new Error('Network error')
+        return new Response(JSON.stringify(mockSessionResult), { status: 201 })
+      })
+
+      fireEvent.click(await screen.findByRole('button', { name: '再送信' }))
+      await screen.findByText('100%')
+
+      expect(bodies).toHaveLength(2)
+      expect(bodies[0].submission_id).toMatch(/^[0-9a-f-]{36}$/)
+      expect(bodies[1]).toEqual(bodies[0])
+
+      vi.restoreAllMocks()
+    })
+
+    it('もう一度受けたときは別の submission_id を送る', async () => {
+      const submissionIds: unknown[] = []
+      await answerAllAndSubmit(async (request) => {
+        submissionIds.push((await request.json()).submission_id)
+        return new Response(JSON.stringify(mockSessionResult), { status: 201 })
+      })
+
+      await screen.findByText('100%')
+      fireEvent.click(screen.getAllByRole('button', { name: 'もう一度チェックする' })[0])
+      fireEvent.click(await screen.findByRole('button', { name: 'チェックを開始' }))
+      fireEvent.click(screen.getByText('はい'))
+      fireEvent.click(screen.getByRole('button', { name: '回答' }))
+      await screen.findByText('100%')
+
+      expect(submissionIds).toHaveLength(2)
+      expect(submissionIds[1]).not.toBe(submissionIds[0])
+
+      vi.restoreAllMocks()
+    })
+
+    it('表示していた問題文を回答と一緒に送る', async () => {
+      const bodies: { answers: Record<string, unknown>[] }[] = []
+      await answerAllAndSubmit(async (request) => {
+        bodies.push(await request.json())
+        return new Response(JSON.stringify(mockSessionResult), { status: 201 })
+      })
+      await screen.findByText('100%')
+
+      expect(bodies[0].answers).toEqual([
+        {
+          question_id: 'q-1',
+          question_text: '問題1のテキスト',
+          answer: 'yes',
+          elapsed_ms: expect.any(Number),
+        },
+      ])
+
+      vi.restoreAllMocks()
+    })
+
+    it('送信 422 かつ error_code quiz_question_changed のとき問題を取り直して受け直せる', async () => {
+      await answerAllAndSubmit(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ detail: 'changed', error_code: 'quiz_question_changed' }), {
+            status: 422,
+          })
+        )
+      )
+
+      await screen.findByText(
+        '答えている間に問題が更新されたため、採点できませんでした。新しい問題でもう一度受けてください。'
+      )
+      expect(screen.queryByRole('button', { name: '再送信' })).not.toBeInTheDocument()
+
+      setupMocks({ questionsResponse: [{ ...mockQuestions[0], question_text: '直した問題文' }] })
+      fireEvent.click(screen.getByRole('button', { name: 'もう一度チェックする' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'チェックを開始' }))
+      expect(await screen.findByText('直した問題文')).toBeInTheDocument()
 
       vi.restoreAllMocks()
     })

@@ -1,5 +1,6 @@
 """Composition Root - アプリケーションエントリーポイント"""
 
+import random
 import sqlite3
 import sys
 from pathlib import Path
@@ -16,12 +17,16 @@ from quri_chat_core.retriever import build_retrieval_tool_factory
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from src.application.chat import ChatUseCase
+from src.application.quiz import QuizError, QuizUseCase
 from src.config import AgentSettings, LlmProviderName
 from src.infrastructure.catalog_query_service import CatalogQueryService
 from src.infrastructure.chat_db import init_chat_db
 from src.infrastructure.embeddings import InputTokenCounter
 from src.infrastructure.index_db import connect_index, ensure_index_embedding_model
 from src.infrastructure.llm_provider import LlmProvider, create_llm_provider
+from src.infrastructure.question_files import load_question_sets
+from src.infrastructure.quiz_db import init_quiz_db
+from src.infrastructure.repositories.quiz_session_repository import SqliteQuizSessionRepository
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
 from src.infrastructure.retrieval.sqlite_retriever import (
     SqliteKeywordRetriever,
@@ -31,10 +36,12 @@ from src.infrastructure.trace_log import IndexVersion, TraceLog
 from src.presentation.rest.courses import router as courses_router
 from src.presentation.rest.health import router as health_router
 from src.presentation.rest.messages import router as messages_router
+from src.presentation.rest.quiz import quiz_error_handler
 from src.presentation.rest.quiz import router as quiz_router
 from src.presentation.rest.threads import router as threads_router
 from src.presentation.rest.users import router as users_router
 from src.presentation.streaming.chat import router as chat_router
+from src.quiz_authoring.questions import is_takable
 
 _EXAMPLE_MODEL_NAMES: dict[LlmProviderName, str] = {
     "openai": "gpt-5.6-luna",
@@ -94,6 +101,7 @@ def create_app(
         RuntimeError: LLM_PROVIDER に対応する API キー / ANSWER_AGENT_MODEL_NAME が未設定
         IndexNotFoundError: index.sqlite が見つからない
         IndexEmbeddingModelMismatchError: 索引の埋め込みモデルが LLM_PROVIDER の埋め込みと違う
+        QuizAuthoringError: 理解度チェックの問題のファイルの形式が正しくない
     """
     if settings is None:
         settings = AgentSettings()
@@ -107,11 +115,19 @@ def create_app(
     else:
         _index_conn = connect_index(Path(settings.index_db_path))  # IndexNotFoundError を伝播
 
-    # チャット DB 初期化
+    # 理解度チェックの問題。直したら起動し直して反映する
+    question_sets = load_question_sets(Path(settings.quiz_questions_dir))
+
+    # チャット DB と、理解度チェックを受けた記録の DB の初期化
     chat_conn = init_chat_db(Path(settings.chat_db_path))
+    quiz_conn = init_quiz_db(Path(settings.quiz_db_path))
 
     # インフラ層の構築
-    catalog_service = CatalogQueryService(_index_conn, public_base_url=settings.public_base_url)
+    catalog_service = CatalogQueryService(
+        _index_conn,
+        public_base_url=settings.public_base_url,
+        takable_lectures={key for key, questions in question_sets.items() if is_takable(questions)},
+    )
     thread_repo = SqliteThreadRepository(chat_conn)
 
     # エンジン構築（テスト時は注入されたエンジンを使用）
@@ -156,6 +172,9 @@ def create_app(
 
     # アプリケーション層の構築
     use_case = ChatUseCase(thread_repo, chat_engine, catalog_service, trace_recorder=trace_log)
+    quiz_use_case = QuizUseCase(
+        question_sets, SqliteQuizSessionRepository(quiz_conn), catalog_service, random.Random()
+    )
 
     # FastAPI アプリ生成
     app = FastAPI(title="Quri Agent API", version="0.1.0")
@@ -172,6 +191,8 @@ def create_app(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"detail": detail},
         )
+
+    app.add_exception_handler(QuizError, quiz_error_handler)  # type: ignore[arg-type]
 
     # DNS rebinding 対策: Host をループバックと PUBLIC_BASE_URL のホストに限る
     allowed_hosts = {"localhost", "127.0.0.1", "[::1]"}
@@ -203,6 +224,7 @@ def create_app(
     app.state.thread_repo = thread_repo
     app.state.catalog_service = catalog_service
     app.state.chat_use_case = use_case
+    app.state.quiz_use_case = quiz_use_case
     app.state.settings = settings
     app.state.chat_conn = chat_conn
     app.state.index_conn = _index_conn

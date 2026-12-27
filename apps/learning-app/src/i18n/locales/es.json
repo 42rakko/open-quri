@@ -298,6 +298,7 @@
   "quiz_submit_error_not_found_message": "No se encontró la clase.",
   "quiz_submit_error_validation_message": "Hay un problema con tus respuestas. Recarga la página y vuelve a intentarlo.",
   "quiz_submit_error_disabled_message": "Las autoevaluaciones ya no están disponibles para este curso. Vuelve a la clase.",
+  "quiz_submit_error_question_changed_message": "Las preguntas se actualizaron mientras respondías, por lo que no se pudieron calificar tus respuestas. Vuelve a intentarlo con las preguntas nuevas.",
   "quiz_submit_error_data_message": "No se pudo obtener el resultado. Recarga la página y vuelve a intentarlo.",
   "quiz_submit_error_network_message": "Se produjo un error de conexión. Tus respuestas se conservan y puedes volver a enviarlas.",
   "quiz_submit_error_send_failed": "No se pudo enviar. Vuelve a intentarlo.",

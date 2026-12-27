@@ -394,6 +394,21 @@ export const ErrorInsufficientQuestions: Story = {
   },
 }
 
+/** 送信エラー: 答えている間に問題文が変わった (422 quiz_question_changed) */
+export const SubmitErrorQuestionChanged: Story = {
+  args: {
+    onClose: () => {},
+    view: {
+      kind: 'submitError',
+      errorType: 'question_changed',
+      message:
+        '答えている間に問題が更新されたため、採点できませんでした。新しい問題でもう一度受けてください。',
+      onRetry: () => alert('もう一度チェックする'),
+      onClose: () => alert('講義に戻る'),
+    } satisfies QuizView,
+  },
+}
+
 /** エラー: 講義が見つからない (404) */
 export const ErrorLectureNotFound: Story = {
   args: {

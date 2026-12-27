@@ -9,6 +9,7 @@ from src.quiz_authoring.candidates import (
     QuestionSource,
     YesNo,
 )
+from src.quiz_authoring.questions import Question, QuestionSet, QuestionTopic
 from src.quiz_authoring.reviews import Rejected, RejectionReason, Review, Usable
 from src.quiz_authoring.source_blocks import SourceBlock, question_id_for
 from src.quiz_authoring.topics import LectureTopics, PageRange, TopicPages, TopicPlan
@@ -74,6 +75,28 @@ def candidate(
 def candidate_set(*candidates: QuestionCandidate) -> CandidateSet:
     return CandidateSet(
         course_slug="ai", lecture_slug="lec-01", model="fake-model", candidates=candidates
+    )
+
+
+def question(
+    number: int, topic_slug: str = "a", correct_answer: YesNo = "yes", **overrides: object
+) -> Question:
+    """確認済みの問題"""
+    fields = candidate(number, topic_slug, correct_answer).model_dump(
+        exclude={"closed_book_answer"}
+    )
+    return Question(**(fields | overrides))
+
+
+def question_set(
+    *questions: Question, course_slug: str = "ai", lecture_slug: str = "lec-01"
+) -> QuestionSet:
+    """トピック a、b、c の講義の問題"""
+    return QuestionSet(
+        course_slug=course_slug,
+        lecture_slug=lecture_slug,
+        topics=tuple(QuestionTopic(slug=s, name=f"{s} の名前") for s in ("a", "b", "c")),
+        questions=questions,
     )
 
 
