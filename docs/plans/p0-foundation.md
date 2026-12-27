@@ -355,6 +355,7 @@ SSE だけでは、ブロック単位の出典が取れない。SSE の `source-
 - それをもとに、テーマ 1・3 の案を挙げる。1 案ごとに、役立つ理由、実装の重さ、効果の確かめ方を書く。
 - アイデアにはユーザーの受講経験を反映する（ヒアリングが必要）。
 - 完了条件: P1 の個別計画書を書ける材料がそろう。
+- **結果（12/26）**: [inventory-and-ideas.md](../inventory-and-ideas.md) にまとめた。受講経験のヒアリングは残っている。
 
 ## 6. テスト方針
 
@@ -396,9 +397,9 @@ SSE だけでは、ブロック単位の出典が取れない。SSE の `source-
 | 3 | `feat/reembed-index` | `main` | T3 の再埋め込み script（案 B） | マージ済み（PR #4） |
 | 4a | `feat/embedding-token-usage` | `main` | 検索用の埋め込みのトークン数をトレースに記録する（demo-api の変更） | マージ済み（PR #6） |
 | 4b-1 | `feat/eval-question-set` | `main`（3・4a のマージ後） | T4 の質問セットの読み込みと索引との照合、ブロック検索の script。先に出し、質問セット作りを 4b-2 と並行して進める | マージ済み（PR #7） |
-| 4b-2 | `feat/eval-harness` | `main`（4b-1 のマージ後） | T4 の測定スクリプト、採点と集計、人手採点の script | 作業中 |
+| 4b-2 | `feat/eval-harness` | `main`（4b-1 のマージ後） | T4 の測定スクリプト、採点と集計、人手採点の script | マージ済み（PR #8） |
 | 5 | `docs/baseline` | `main` | T5 のベースラインの結果 | 未着手 |
-| 6 | `docs/inventory-ideas` | `main` | T6 の棚卸しとアイデア | 未着手 |
+| 6 | `docs/inventory-ideas` | `main` | T6 の棚卸しとアイデア | 作業中 |
 
 - PR 1 は、Bedrock 対応のコミットが混ざらないように、次の手順で作った（実施済み）。
   1. 未コミットの変更（`CLAUDE.md`・`.gitignore`・`docs/`）を退避する（`git stash -u`）
