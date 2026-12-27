@@ -240,6 +240,12 @@ class QuizAnswerInput(BaseModel):
         Answer | None, Field(description="回答（省略またはnullでスキップ）")
     ] = None
     elapsed_ms: Annotated[int, Field(description="回答にかかった時間（ミリ秒）", ge=0)]
+    question_text: Annotated[
+        str | None,
+        Field(
+            description="回答したときに表示していた問題文。今の問題文と違えば採点せず、\n`error_code: quiz_question_changed` の422を返却する。省略時は照合しない。\n"
+        ),
+    ] = None
 
 
 class CorrectAnswer(StrEnum):
@@ -319,7 +325,7 @@ class ErrorResponse(BaseModel):
     error_code: Annotated[
         str | None,
         Field(
-            description="機械可読のエラー識別子。`active_job_exists` / `material_not_indexed` / `material_not_attached_to_lecture` / `no_topic_attached` / `lambda_invoke_failed` / `invalid_explanation` / `quiz_disabled` / `document_not_found` / `reference_document_required` / `annotation_limit_reached` / `annotation_id_conflict` のいずれか。\n既存エラーは error_code 未設定で互換。\n"
+            description="機械可読のエラー識別子。`active_job_exists` / `material_not_indexed` / `material_not_attached_to_lecture` / `no_topic_attached` / `lambda_invoke_failed` / `invalid_explanation` / `quiz_disabled` / `quiz_question_changed` / `document_not_found` / `reference_document_required` / `annotation_limit_reached` / `annotation_id_conflict` のいずれか。\n既存エラーは error_code 未設定で互換。\n"
         ),
     ] = None
 
@@ -883,6 +889,12 @@ class QuizQuestionItem(BaseModel):
 
 class SubmitQuizRequest(BaseModel):
     answers: Annotated[list[QuizAnswerInput], Field(description="回答一覧（10問）")]
+    submission_id: Annotated[
+        UUID | None,
+        Field(
+            description="提出の識別子。クライアントが提出ごとに作り、再送では同じ値を送る。\n同じ講義で保存済みの値なら、新しい記録を作らず保存済みの結果を返却する。\n省略時は、送信のたびに新しい記録を作る。\n"
+        ),
+    ] = None
 
 
 class QuizSessionResponse(BaseModel):

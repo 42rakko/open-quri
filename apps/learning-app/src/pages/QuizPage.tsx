@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useApi, useClient } from '@/lib/api-context'
 import { isApiError } from '@/lib/api'
 import { useQuizStore } from '@/features/quiz'
-import type { AnswerRecord, QuizQuestionItem } from '@/features/quiz'
+import type { QuizQuestionItem } from '@/features/quiz'
 import { QuizScreen } from '@/components/screen/quiz/quiz-screen'
 import type { QuizView } from '@/components/screen/quiz/quiz-screen'
 import ErrorFallback from '@/components/ErrorFallback'
@@ -15,7 +15,7 @@ import { useTranslation } from '@/i18n/messages'
 import { trackEvent } from '@/lib/analytics'
 
 type QuizSessionResponse = components['schemas']['QuizSessionResponse']
-type QuizAnswerInput = components['schemas']['QuizAnswerInput']
+type SubmitQuizRequest = components['schemas']['SubmitQuizRequest']
 
 type QuizPhase = 'start' | 'answering' | 'submitting' | 'result'
 
@@ -34,7 +34,7 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
   const [abortDialogOpen, setAbortDialogOpen] = useState(false)
   const [sessionResult, setSessionResult] = useState<QuizSessionResponse | null>(null)
   const [submitError, setSubmitError] = useState<{
-    type: 'validation' | 'not_found' | 'network' | 'disabled'
+    type: 'validation' | 'not_found' | 'network' | 'disabled' | 'question_changed'
     message: string
   } | null>(null)
   const {
@@ -108,20 +108,29 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
 
   // --- 送信ロジック ---
 
-  const pendingAnswersRef = useRef<AnswerRecord[]>([])
+  // 再送信では、記録が 2 つにならないように submission_id も回答も最初と同じものを送る
+  const pendingSubmissionRef = useRef<SubmitQuizRequest | null>(null)
   const isSubmitting = useRef(false)
 
-  const handleSubmit = async (answerRecords: AnswerRecord[]) => {
-    if (isSubmitting.current) return
+  const buildSubmission = (): SubmitQuizRequest => {
+    const questionTexts = new Map(quizQuestions.map((q) => [q.id, q.question_text]))
+    return {
+      submission_id: crypto.randomUUID(),
+      answers: Array.from(useQuizStore.getState().answers.values()).map((a) => ({
+        question_id: a.questionId,
+        question_text: questionTexts.get(a.questionId),
+        elapsed_ms: a.elapsedMs,
+        ...(a.answer != null ? { answer: a.answer } : {}),
+      })),
+    }
+  }
+
+  const handleSubmit = async () => {
+    const submission = pendingSubmissionRef.current
+    if (isSubmitting.current || !submission) return
     isSubmitting.current = true
     setPhase('submitting')
     setSubmitError(null)
-
-    const quizAnswers: QuizAnswerInput[] = answerRecords.map((a) => ({
-      question_id: a.questionId,
-      elapsed_ms: a.elapsedMs,
-      ...(a.answer != null ? { answer: a.answer } : {}),
-    }))
 
     try {
       const {
@@ -132,7 +141,7 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
         params: {
           path: { course_slug: courseSlug, lecture_slug: lectureSlug },
         },
-        body: { answers: quizAnswers },
+        body: submission,
       })
 
       if (apiError || !response?.ok) {
@@ -140,6 +149,12 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
           setSubmitError({
             type: 'not_found',
             message: t('quiz_submit_error_not_found_message'),
+          })
+        } else if (response?.status === 422 && apiError?.error_code === 'quiz_question_changed') {
+          // 同じ回答を再送信しても採点されないため、問題を取り直して受け直してもらう
+          setSubmitError({
+            type: 'question_changed',
+            message: t('quiz_submit_error_question_changed_message'),
           })
         } else if (response?.status === 422) {
           setSubmitError({
@@ -170,13 +185,13 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
       }
 
       // quiz_submit: 提出成功時のみ送信
-      const answeredCount = answerRecords.filter((a) => a.answer != null).length
+      const answeredCount = submission.answers.filter((a) => a.answer != null).length
       trackEvent('quiz_submit', {
         screen_name: 'quiz_answering',
         quiz_session_correlation_id: getQuizSessionCorrelationId(),
         course_slug: courseSlug,
         lecture_slug: lectureSlug,
-        question_count: answerRecords.length,
+        question_count: submission.answers.length,
         answered_count: answeredCount,
       })
       reset()
@@ -197,7 +212,7 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
     reset()
     resetQuizSessionCorrelationId()
     setSessionResult(null)
-    pendingAnswersRef.current = []
+    pendingSubmissionRef.current = null
     setSubmitError(null)
     queryClient.removeQueries({
       queryKey: ['get', '/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/questions'],
@@ -255,8 +270,10 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
       message: submitError.message,
       onRetry:
         submitError.type === 'network'
-          ? () => void handleSubmit(pendingAnswersRef.current)
-          : undefined,
+          ? () => void handleSubmit()
+          : submitError.type === 'question_changed'
+            ? handleRetry
+            : undefined,
       onNavigate: submitError.type === 'not_found' ? () => navigate(coursePageUrl) : undefined,
       onClose: handleBackToLecture,
     }
@@ -303,9 +320,8 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
       onNextQuestion: nextQuestion,
       onStartQuestion: startQuestion,
       onComplete: () => {
-        const allAnswers = Array.from(useQuizStore.getState().answers.values())
-        pendingAnswersRef.current = allAnswers
-        void handleSubmit(allAnswers)
+        pendingSubmissionRef.current = buildSubmission()
+        void handleSubmit()
       },
       abortDialogOpen,
       onAbortConfirm: () => {

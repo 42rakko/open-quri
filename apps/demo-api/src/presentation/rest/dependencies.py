@@ -11,6 +11,7 @@ from quri_chat_core.domain.value_objects.user_id import UserId
 
 from src.application.catalog import CatalogService
 from src.application.chat import ChatUseCase
+from src.application.quiz import QuizUseCase
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
 
 # 単一ユーザーモード: 全リクエストで固定の UserId を使用
@@ -29,6 +30,11 @@ def _chat_use_case(request: Request) -> ChatUseCase:
     return request.app.state.chat_use_case  # type: ignore[no-any-return]
 
 
+def _quiz_use_case(request: Request) -> QuizUseCase:
+    return request.app.state.quiz_use_case  # type: ignore[no-any-return]
+
+
 ThreadRepoDep = Annotated[SqliteThreadRepository, Depends(_thread_repo)]
 CatalogServiceDep = Annotated[CatalogService, Depends(_catalog_service)]
 ChatUseCaseDep = Annotated[ChatUseCase, Depends(_chat_use_case)]
+QuizUseCaseDep = Annotated[QuizUseCase, Depends(_quiz_use_case)]

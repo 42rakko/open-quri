@@ -1,6 +1,16 @@
 """カタログ系エンドポイントのテスト"""
 
-from httpx import AsyncClient
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from src.config import AgentSettings
+from src.infrastructure.question_files import load_question_sets
+from src.main import create_app
+from src.quiz_authoring.files import create_document
+from tests.conftest import FakeChatEngine
+from tests.quiz_authoring.factories import question, question_set
 
 
 class TestGetUsersCourses:
@@ -35,8 +45,6 @@ class TestGetCourse:
         data = response.json()
         assert data["slug"] == "ml-basics"
         assert data["title"] == "機械学習入門"
-        # リファレンス実装はクイズ出題機能を持たないため常に無効
-        assert data["quiz_disabled"] is True
 
     async def test_存在しないコースは404になる(self, client: AsyncClient) -> None:
         response = await client.get("/v1/courses/nonexistent")
@@ -161,3 +169,48 @@ class TestGetMaterial:
     async def test_存在しない教材は404になる(self, client: AsyncClient) -> None:
         response = await client.get("/v1/materials/00000000-0000-0000-0000-000000000000")
         assert response.status_code == 404
+
+
+class TestQuizAvailability:
+    """理解度チェックを受けられるかは、講義ごとの問題の有無から決まる"""
+
+    @pytest.fixture
+    def agent_settings(self, agent_settings: AgentSettings) -> AgentSettings:
+        """nn は受けられ、cv はどのトピックも 3 問しかなく受けられない"""
+        directory = Path(agent_settings.quiz_questions_dir)
+        for lecture_slug, count in (("nn", 4), ("cv", 3)):
+            questions = [
+                question(first + i, slug, "yes" if i < 2 else "no")
+                for first, slug in ((1, "a"), (11, "b"), (21, "c"))
+                for i in range(count)
+            ]
+            create_document(
+                directory / f"{lecture_slug}.json",
+                question_set(*questions, course_slug="ml-basics", lecture_slug=lecture_slug),
+            )
+        return agent_settings
+
+    async def test_問題がそろった講義だけ受けられる(self, client: AsyncClient) -> None:
+        nn = await client.get("/v1/courses/ml-basics/lectures/nn")
+        cv = await client.get("/v1/courses/ml-basics/lectures/cv")
+        assert nn.json()["is_quiz_available"] is True
+        assert cv.json()["is_quiz_available"] is False
+
+    async def test_受けられる講義が1つもないコースだけ無効になる(self, client: AsyncClient) -> None:
+        ml_basics = await client.get("/v1/courses/ml-basics")
+        stats = await client.get("/v1/courses/stats")
+        assert ml_basics.json()["quiz_disabled"] is False
+        assert stats.json()["quiz_disabled"] is True
+
+    async def test_索引にない講義の問題だけではコースは有効にならない(
+        self, agent_settings: AgentSettings
+    ) -> None:
+        directory = Path(agent_settings.quiz_questions_dir)
+        written = load_question_sets(directory)["ml-basics", "nn"]
+        misplaced = written.model_copy(update={"course_slug": "stats", "lecture_slug": "typo"})
+        create_document(directory / "typo.json", misplaced)
+        app = create_app(agent_settings, chat_engine=FakeChatEngine())
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+            stats = await client.get("/v1/courses/stats")
+        assert stats.json()["quiz_disabled"] is True

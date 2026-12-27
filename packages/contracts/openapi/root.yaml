@@ -1463,7 +1463,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: バリデーションエラー（回答数不一致、重複、別講義の問題、未公開問題、elapsed_ms負値、無効回答値）
+          description: バリデーションエラー（回答数不一致、重複、別講義の問題、未公開問題、問題文の変更、elapsed_ms負値、無効回答値）
           content:
             application/json:
               schema:

@@ -1062,6 +1062,13 @@ export interface components {
         SubmitQuizRequest: {
             /** @description 回答一覧（10問） */
             answers: components["schemas"]["QuizAnswerInput"][];
+            /**
+             * Format: uuid
+             * @description 提出の識別子。クライアントが提出ごとに作り、再送では同じ値を送る。
+             *     同じ講義で保存済みの値なら、新しい記録を作らず保存済みの結果を返却する。
+             *     省略時は、送信のたびに新しい記録を作る。
+             */
+            submission_id?: string;
         };
         QuizSessionResponse: {
             /**
@@ -1122,7 +1129,7 @@ export interface components {
             /** @description エラーメッセージ */
             detail: string;
             /**
-             * @description 機械可読のエラー識別子。`active_job_exists` / `material_not_indexed` / `material_not_attached_to_lecture` / `no_topic_attached` / `lambda_invoke_failed` / `invalid_explanation` / `quiz_disabled` / `document_not_found` / `reference_document_required` / `annotation_limit_reached` / `annotation_id_conflict` のいずれか。
+             * @description 機械可読のエラー識別子。`active_job_exists` / `material_not_indexed` / `material_not_attached_to_lecture` / `no_topic_attached` / `lambda_invoke_failed` / `invalid_explanation` / `quiz_disabled` / `quiz_question_changed` / `document_not_found` / `reference_document_required` / `annotation_limit_reached` / `annotation_id_conflict` のいずれか。
              *     既存エラーは error_code 未設定で互換。
              */
             error_code?: string | null;
@@ -1834,6 +1841,11 @@ export interface components {
             answer?: "yes" | "no" | null;
             /** @description 回答にかかった時間（ミリ秒） */
             elapsed_ms: number;
+            /**
+             * @description 回答したときに表示していた問題文。今の問題文と違えば採点せず、
+             *     `error_code: quiz_question_changed` の422を返却する。省略時は照合しない。
+             */
+            question_text?: string;
         };
         QuestionTopicRef: {
             /** @description トピックのslug */
@@ -3370,7 +3382,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description バリデーションエラー（回答数不一致、重複、別講義の問題、未公開問題、elapsed_ms負値、無効回答値） */
+            /** @description バリデーションエラー（回答数不一致、重複、別講義の問題、未公開問題、問題文の変更、elapsed_ms負値、無効回答値） */
             422: {
                 headers: {
                     [name: string]: unknown;

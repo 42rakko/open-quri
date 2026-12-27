@@ -1,0 +1,188 @@
+{
+  "course_slug": "open-quri-docs",
+  "lecture_slug": "setup",
+  "topics": [
+    {
+      "slug": "startup",
+      "name": "起動のしかた"
+    },
+    {
+      "slug": "material-index",
+      "name": "教材索引"
+    },
+    {
+      "slug": "trace",
+      "name": "トレース"
+    }
+  ],
+  "questions": [
+    {
+      "question_id": "d90114bd-ba16-5335-b4e0-19a6a9457cd6",
+      "topic_slug": "startup",
+      "statement": "`pnpm dev` は、demo-api の前提がそろっていなければ、バックエンドなしで動くモックモードで起動する。",
+      "correct_answer": "yes",
+      "explanation": "足りない設定の案内を表示したうえで、モックモードで起動します。",
+      "source": {
+        "block_id": "3e7e0f78-123b-5aae-a1f9-2d2038a3aee8",
+        "material_title": "open-quri README",
+        "page_number": 1,
+        "content": "揃っていなければ案内を表示して **MSW モックモード**で起動します"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "d8bc0f71-73b7-5524-beab-242ad0e73eab",
+      "topic_slug": "startup",
+      "statement": "必要な設定がそろっていれば、`pnpm dev` だけで demo-api と learning-app の両方が起動する。",
+      "correct_answer": "yes",
+      "explanation": "前提がそろっているときは、1 つのコマンドで両方を起動します。",
+      "source": {
+        "block_id": "acf97b41-edfe-5338-9704-67293ce45878",
+        "material_title": "open-quri README",
+        "page_number": 1,
+        "content": "教材索引）が揃っていれば **demo-api + learning-app を同時起動**し"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "34774a9a-0ff8-5a2d-9496-77565d912e39",
+      "topic_slug": "startup",
+      "statement": "モックモードで learning-app を動かすときも、LLM の API キーが必要である。",
+      "correct_answer": "no",
+      "explanation": "モックモードは画面だけで動くので、API キーもバックエンドも要りません。",
+      "source": {
+        "block_id": "96563cb9-9dbf-53a5-9a23-d00d24865dde",
+        "material_title": "open-quri README",
+        "page_number": 1,
+        "content": "バックエンド・LLM の API キー・認証（Auth0）はいずれも不要"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "59714950-fb13-54df-8238-0999b6f3695c",
+      "topic_slug": "startup",
+      "statement": "必須の設定が欠けていても、demo-api は起動し、最初の質問を受けたときにエラーを返す。",
+      "correct_answer": "no",
+      "explanation": "質問を待たずに、起動の時点で失敗して設定方法を案内します。",
+      "source": {
+        "block_id": "915f89b2-28f4-50d0-89d2-0e392b6f940c",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "必須設定や索引が欠けている場合は、設定方法を案内するエラーで起動に失敗します"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "365c6cb8-e7f1-5e5b-a20e-1d2cd6f5c261",
+      "topic_slug": "material-index",
+      "statement": "索引を作ったときと違う提供元の埋め込みモデルを使うと、demo-api は起動に失敗する。",
+      "correct_answer": "yes",
+      "explanation": "違うモデルの埋め込みどうしは比べても意味がないので、起動時に確かめて止めます。",
+      "source": {
+        "block_id": "34735d5c-809a-52ca-a0f6-49f40c3d8ff7",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "索引を作った埋め込みモデルが `LLM_PROVIDER` の埋め込みモデルと違う場合も、両方のモデル名を示す"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "8c468279-ffba-5acf-b45b-ca378298052e",
+      "topic_slug": "material-index",
+      "statement": "受講者に非公開の教材も、AI が回答を作るための検索には使われる。",
+      "correct_answer": "yes",
+      "explanation": "検索には使われますが、受講者への出典の表示には出ません。",
+      "source": {
+        "block_id": "21fe5c3a-fedc-5191-b06d-3dac0e63f6de",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "`visible: false` の教材は検索（LLM への文脈提供）には使われますが"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "381d385c-996e-5c5b-b8b9-365bf5b73f1e",
+      "topic_slug": "material-index",
+      "statement": "配布された教材索引を使うときも、先に `build_index.py` で索引を作り直す必要がある。",
+      "correct_answer": "no",
+      "explanation": "置くだけで使えます。実行すると索引が作り直されてしまいます。",
+      "source": {
+        "block_id": "e7c185da-7518-5334-bcdd-1e654f753d9f",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "配布された索引は**そのまま使えます**。`build_index.py` を実行する必要はありません"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "4c88074c-402b-53ba-a339-5f3de9608e63",
+      "topic_slug": "material-index",
+      "statement": "`build_index.py` は、PDF の教材からも索引を作れる。",
+      "correct_answer": "no",
+      "explanation": "作れるのは .txt と .md だけです。PDF には対応していません。",
+      "source": {
+        "block_id": "cdcefb3c-b6a1-53b6-8bdb-f3052b2da32b",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "対応形式はテキスト教材（`.txt` / `.md`）のみです"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "cb1d04eb-7a01-5ba5-9c01-7ae0a9c4e8f5",
+      "topic_slug": "trace",
+      "statement": "トレースの JSONL には質問の文面が入るので、リポジトリにコミットしてはいけない。",
+      "correct_answer": "yes",
+      "explanation": "質問した人の書いた文がそのまま残るためです。",
+      "source": {
+        "block_id": "27e7d6ea-a8ed-5ab0-8096-2ee2c3b91ec5",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "`traces.jsonl` には質問の文面が入るため、コミットしないでください"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "95f2cd4c-a695-5b75-9cab-fb9ccc41ca34",
+      "topic_slug": "trace",
+      "statement": "トレースを見ると、AI がどんな検索語で教材を検索したかが分かる。",
+      "correct_answer": "yes",
+      "explanation": "ツールの名前、検索語、返ったチャンクが順に出ます。",
+      "source": {
+        "block_id": "d999c1ad-9cfa-56d8-ba6f-4e5707dc1f6a",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "`[tool call]` / `[tool return]`: AI が呼んだ検索のツールと検索語、返ったチャンク"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "d3baca81-2b90-5250-b496-1b5b368d5da0",
+      "topic_slug": "trace",
+      "statement": "AI が根拠として申告したチャンクは、検索で返っていないものでも、そのまま引用に載る。",
+      "correct_answer": "no",
+      "explanation": "検索で返っていない ID は、理由と一緒に記録して引用から外します。",
+      "source": {
+        "block_id": "500fd736-87a9-5387-b35d-b707c16285de",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "`検索で返っていない ID`（`not_returned`）"
+      },
+      "state": "active"
+    },
+    {
+      "question_id": "0bc46025-753a-5740-955d-33e40b4afa6d",
+      "topic_slug": "trace",
+      "statement": "トレースの JSONL には、回答の本文は書き出されない。",
+      "correct_answer": "no",
+      "explanation": "ターミナルには字数だけが出ますが、JSONL には回答の本文も入ります。",
+      "source": {
+        "block_id": "ef9aeb56-cb0a-573c-b31f-3577cb2f30d6",
+        "material_title": "demo-api README",
+        "page_number": 1,
+        "content": "JSONL には同じ中身を 1 回の質問につき 1 行で書きます。ターミナルに出ない回答の本文、"
+      },
+      "state": "active"
+    }
+  ]
+}

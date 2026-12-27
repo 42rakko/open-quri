@@ -157,6 +157,13 @@ def write_fixture_materials(materials_dir: Path) -> None:
     (materials_dir / "prob.txt").write_text(PROB_TEXT, encoding="utf-8")
 
 
+@pytest.fixture(autouse=True)
+def isolate_quiz_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """設定を直接組み立てるテストも、手元の data/ にある問題や受けた記録に触れないようにする"""
+    monkeypatch.setenv("QUIZ_QUESTIONS_DIR", str(tmp_path / "quiz-questions"))
+    monkeypatch.setenv("QUIZ_DB_PATH", str(tmp_path / "quiz.sqlite"))
+
+
 @pytest.fixture
 def materials_dir(tmp_path: Path) -> Path:
     path = tmp_path / "materials"

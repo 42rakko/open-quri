@@ -308,6 +308,7 @@
   "quiz_submit_error_not_found_message": "لم يتم العثور على المحاضرة.",
   "quiz_submit_error_validation_message": "توجد مشكلة في إجاباتك. يُرجى إعادة التحميل والمحاولة مرة أخرى.",
   "quiz_submit_error_disabled_message": "لم يعد اختبار الفهم متاحًا لهذه الدورة. يُرجى العودة إلى المحاضرة.",
+  "quiz_submit_error_question_changed_message": "تم تحديث الأسئلة أثناء إجابتك، لذا تعذّر تصحيح إجاباتك. يُرجى المحاولة مرة أخرى بالأسئلة الجديدة.",
   "quiz_submit_error_data_message": "تعذّر استرداد النتيجة. يُرجى إعادة التحميل والمحاولة مرة أخرى.",
   "quiz_submit_error_network_message": "حدث خطأ في الشبكة. إجاباتك ما زالت موجودة — يمكنك إعادة الإرسال.",
   "quiz_submit_error_send_failed": "تعذّر الإرسال. يُرجى المحاولة مرة أخرى.",

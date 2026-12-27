@@ -1,69 +1,190 @@
-"""クイズ API スタブ
+"""理解度チェック API ルート"""
 
-open-quri ではクイズ出題機能を実装しない。
-契約互換のためスタブ応答を返す。
-"""
-
+from collections.abc import Iterable
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
-from py_models import QuizSessionListItem, QuizSummaryResponse, SubmitQuizRequest
+from fastapi import APIRouter, Request, status
+from fastapi.responses import JSONResponse
+from py_models import (
+    ErrorResponse,
+    QuestionTopicRef,
+    QuizAnswerResult,
+    QuizQuestionItem,
+    QuizSessionListItem,
+    QuizSessionResponse,
+    QuizSummaryResponse,
+    SubmitQuizRequest,
+    TopicName,
+    TopicScore,
+)
+from py_models.generated.models import (
+    Answer,
+    CorrectAnswer,
+    DisplayLocale,
+    Locale,
+    QuestionType,
+)
+
+from src.application.quiz import (
+    InvalidQuizAnswersError,
+    QuizDisabledError,
+    QuizError,
+    QuizNotFoundError,
+    QuizQuestionChangedError,
+    QuizUnavailableError,
+    SubmittedAnswer,
+)
+from src.application.quiz_session import QuizSession, SessionAnswer, TopicResult
+from src.presentation.rest.dependencies import QuizUseCaseDep
+from src.quiz_authoring.questions import QuestionTopic
 
 router = APIRouter(tags=["quiz"])
 
-_NOT_ENOUGH_QUESTIONS = (
-    "published な問題が 10 問未満です（open-quri ではクイズ出題機能を提供していません）"
-)
+_STATUS_CODES: dict[type[QuizError], int] = {
+    QuizNotFoundError: status.HTTP_404_NOT_FOUND,
+    QuizDisabledError: status.HTTP_403_FORBIDDEN,
+    QuizUnavailableError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidQuizAnswersError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    QuizQuestionChangedError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+# 画面が同じ状態コードのほかのエラーと見分けて、専用の案内を出すもの
+_ERROR_CODES: dict[type[QuizError], str] = {
+    QuizDisabledError: "quiz_disabled",
+    QuizQuestionChangedError: "quiz_question_changed",
+}
 
 
-@router.get(
-    "/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/questions",
-)
-async def fetch_quiz_questions(course_slug: str, lecture_slug: str) -> None:
-    """理解度チェック用問題取得（スタブ: published < 10 のため 422）"""
-    raise HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        detail=_NOT_ENOUGH_QUESTIONS,
+async def quiz_error_handler(_request: Request, exc: QuizError) -> JSONResponse:
+    """QuizError を契約の ErrorResponse に変換する"""
+    body = ErrorResponse(detail=str(exc), error_code=_ERROR_CODES.get(type(exc)))
+    return JSONResponse(
+        status_code=_STATUS_CODES[type(exc)], content=body.model_dump(exclude_none=True)
     )
+
+
+@router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/questions")
+async def fetch_quiz_questions(
+    course_slug: str, lecture_slug: str, quiz: QuizUseCaseDep
+) -> list[QuizQuestionItem]:
+    """出題する 10 問を取得する。正解は返さない"""
+    selected = await quiz.select_questions(course_slug, lecture_slug)
+    return [
+        QuizQuestionItem(
+            id=q.question_id,
+            question_text=q.statement,
+            locale=DisplayLocale("ja"),
+            question_type=QuestionType.yes_no,
+            topics=_topic_refs(selected.topics, q.topic_slug),
+        )
+        for q in selected.questions
+    ]
 
 
 @router.post(
     "/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/sessions",
-    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+    status_code=status.HTTP_201_CREATED,
 )
 async def submit_quiz_session(
-    course_slug: str, lecture_slug: str, request: SubmitQuizRequest
-) -> None:
-    """理解度チェック回答送信（スタブ: 422）"""
-    raise HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        detail=_NOT_ENOUGH_QUESTIONS,
-    )
+    course_slug: str, lecture_slug: str, request: SubmitQuizRequest, quiz: QuizUseCaseDep
+) -> QuizSessionResponse:
+    """回答を採点して保存し、結果を返す"""
+    answers = [
+        SubmittedAnswer(
+            question_id=a.question_id,
+            answer=a.answer.value if a.answer else None,
+            elapsed_ms=a.elapsed_ms,
+            shown_statement=a.question_text,
+        )
+        for a in request.answers
+    ]
+    session = await quiz.submit(course_slug, lecture_slug, answers, request.submission_id)
+    return _session_response(session)
 
 
 @router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/my-sessions")
-async def list_my_quiz_sessions(course_slug: str, lecture_slug: str) -> list[QuizSessionListItem]:
-    """受験履歴一覧（スタブ: 空リスト）"""
-    return []
+async def list_my_quiz_sessions(
+    course_slug: str, lecture_slug: str, quiz: QuizUseCaseDep
+) -> list[QuizSessionListItem]:
+    """受けた記録の一覧を新しい順に取得する"""
+    return [
+        QuizSessionListItem(
+            session_id=s.session_id,
+            score=s.score,
+            total_questions=len(s.answers),
+            created_at=s.created_at,
+        )
+        for s in await quiz.list_sessions(course_slug, lecture_slug)
+    ]
 
 
 @router.get("/v1/quiz/my-sessions/{session_id}")
-async def get_my_quiz_session_result(session_id: UUID) -> None:
-    """受験結果取得（スタブ: 404）"""
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"Session not found: {session_id}",
-    )
+async def get_my_quiz_session_result(session_id: UUID, quiz: QuizUseCaseDep) -> QuizSessionResponse:
+    """受けた記録の結果を取得する"""
+    return _session_response(await quiz.get_session(session_id))
 
 
 @router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/summary")
-async def get_quiz_summary(course_slug: str, lecture_slug: str) -> QuizSummaryResponse:
-    """受験サマリ（スタブ: 未受験状態）"""
+async def get_quiz_summary(
+    course_slug: str, lecture_slug: str, quiz: QuizUseCaseDep
+) -> QuizSummaryResponse:
+    """講義の成績のまとめを取得する"""
+    summary = await quiz.summarize(course_slug, lecture_slug)
+    if summary is None:
+        return QuizSummaryResponse(attempt_count=0, topic_scores=[])
     return QuizSummaryResponse(
-        best_score=None,
-        best_total_questions=None,
-        latest_score=None,
-        latest_total_questions=None,
-        attempt_count=0,
-        topic_scores=[],
+        best_score=summary.best.score,
+        best_total_questions=len(summary.best.answers),
+        latest_score=summary.latest.score,
+        latest_total_questions=len(summary.latest.answers),
+        attempt_count=summary.attempt_count,
+        topic_scores=_topic_scores(summary.best.topic_results),
     )
+
+
+def _session_response(session: QuizSession) -> QuizSessionResponse:
+    return QuizSessionResponse(
+        session_id=session.session_id,
+        score=session.score,
+        total_questions=len(session.answers),
+        total_elapsed_ms=session.total_elapsed_ms,
+        answers=[_answer_result(a, session.topics) for a in session.answers],
+        topic_scores=_topic_scores(session.topic_results),
+    )
+
+
+def _answer_result(answer: SessionAnswer, topics: Iterable[QuestionTopic]) -> QuizAnswerResult:
+    question = answer.question
+    return QuizAnswerResult(
+        question_id=question.question_id,
+        question_text=question.statement,
+        locale=DisplayLocale("ja"),
+        question_type=QuestionType.yes_no,
+        is_skipped=answer.is_skipped,
+        is_correct=answer.is_correct,
+        answer=Answer(answer.answer) if answer.answer else None,
+        correct_answer=CorrectAnswer(question.correct_answer),
+        elapsed_ms=answer.elapsed_ms,
+        topics=_topic_refs(topics, question.topic_slug),
+        explanation=question.explanation,
+    )
+
+
+def _topic_scores(results: Iterable[TopicResult]) -> list[TopicScore]:
+    return [
+        TopicScore(
+            topic_slug=r.topic.slug,
+            names=_topic_names(r.topic),
+            correct_count=r.correct_count,
+            total_count=r.total_count,
+        )
+        for r in results
+    ]
+
+
+def _topic_refs(topics: Iterable[QuestionTopic], slug: str) -> list[QuestionTopicRef]:
+    return [QuestionTopicRef(slug=t.slug, names=_topic_names(t)) for t in topics if t.slug == slug]
+
+
+def _topic_names(topic: QuestionTopic) -> list[TopicName]:
+    # 問題のファイルは日本語だけなので、言語を持たせていない
+    return [TopicName(locale=Locale.ja, name=topic.name)]

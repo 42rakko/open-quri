@@ -2,6 +2,7 @@
 
 import asyncio
 import sqlite3
+from collections.abc import Collection
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -43,8 +44,16 @@ class CatalogQueryService:
     すべての公開メソッドは asyncio.to_thread 経由で同期 SQLite を呼び出す。
     """
 
-    def __init__(self, conn: sqlite3.Connection, *, public_base_url: str):
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        public_base_url: str,
+        takable_lectures: Collection[tuple[str, str]],
+    ):
+        """takable_lectures は、理解度チェックを受けられる講義（コースと講義の slug）"""
         self._conn = conn
+        self._takable_lectures = takable_lectures
         self._public_base_url = public_base_url.rstrip("/")
 
     def _content_url(self, file_name: str) -> str:
@@ -131,9 +140,16 @@ class CatalogQueryService:
             start_date=None,
             # リファレンス実装の agent は講師への質問機能を持たないため常に無効。
             instructor_question_enabled=False,
-            # リファレンス実装はクイズ出題機能を持たない（quiz API は 422 スタブ）ため常に無効。
-            quiz_disabled=True,
+            # 契約では運営が決める設定値だが、設定する画面がないので問題の有無から決める
+            quiz_disabled=not self._has_takable_lecture(row["slug"]),
         )
+
+    def _has_takable_lecture(self, course_slug: str) -> bool:
+        # 索引にない講義の問題だけがあっても、受けられる画面がないので数えない
+        rows = self._conn.execute(
+            "SELECT slug FROM lectures WHERE course_slug = ?", (course_slug,)
+        ).fetchall()
+        return any((course_slug, row["slug"]) in self._takable_lectures for row in rows)
 
     def _get_lectures_sync(self, course_slug: str) -> list[LectureListItem] | None:
         # コースが存在するか確認
@@ -159,7 +175,7 @@ class CatalogQueryService:
             title=row["title"],
             scheduled_at=None,
             topics=[],  # type: ignore[arg-type]  # index.sqlite にトピック情報なし
-            is_quiz_available=False,
+            is_quiz_available=(course_slug, lecture_slug) in self._takable_lectures,
         )
 
     def _material_list_item_from_row(

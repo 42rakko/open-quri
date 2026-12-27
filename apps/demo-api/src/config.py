@@ -21,6 +21,9 @@ class AgentSettings(BaseSettings):
     answer_agent_model_name: str = ""
     index_db_path: str = "data/index.sqlite"
     chat_db_path: str = "data/chat.sqlite"
+    # 理解度チェックの出題用の問題。確認していない候補や検証用の問題がある親ディレクトリは指定しない
+    quiz_questions_dir: str = "data/quiz/questions"
+    quiz_db_path: str = "data/quiz.sqlite"
     materials_dir: str = "data/materials"
     public_base_url: str = "http://localhost:8001"
     cors_origins: str = "http://localhost:5173"
