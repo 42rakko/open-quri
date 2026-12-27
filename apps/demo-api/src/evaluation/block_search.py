@@ -4,15 +4,13 @@
 まとまりは、質問セットの expected_block_groups の 1 組の候補になる。
 """
 
-import re
 import sqlite3
 from dataclasses import dataclass
 from uuid import UUID
 
 from src.infrastructure.retrieval.sqlite_retriever import SqliteKeywordRetriever
+from src.text_similarity import are_near_duplicates, ngrams
 
-_NGRAM_CHARS = 5
-_NEAR_DUPLICATE_SIMILARITY = 0.8
 # SQLite の LIMIT は負の数で無制限になる
 _NO_LIMIT = -1
 
@@ -44,7 +42,7 @@ async def search_block_candidates(
     受講生に見せない教材は引用されず、期待するブロックにできないので除く。
     """
     visible = _load_visible_blocks(conn, lecture_slug)
-    ngrams = {block.id: _ngrams(block.content) for block in visible.values()}
+    ngrams_by_id = {block.id: ngrams(block.content) for block in visible.values()}
     hits = await SqliteKeywordRetriever(conn, top_k=_NO_LIMIT).search(
         query, lecture_slug=lecture_slug
     )
@@ -61,7 +59,7 @@ async def search_block_candidates(
             block
             for block in visible.values()
             if block.id != hit.block_id
-            and _similarity(ngrams[hit.block_id], ngrams[block.id]) >= _NEAR_DUPLICATE_SIMILARITY
+            and are_near_duplicates(ngrams_by_id[hit.block_id], ngrams_by_id[block.id])
         )
         listed.update(block.id for block in near_duplicates)
         candidates.append(BlockCandidate(visible[hit.block_id], near_duplicates))
@@ -78,14 +76,3 @@ def _load_visible_blocks(conn: sqlite3.Connection, lecture_slug: str | None) -> 
     )
     blocks = (Block(UUID(row["id"]), *tuple(row)[1:]) for row in rows)
     return {block.id: block for block in blocks}
-
-
-def _ngrams(text: str) -> frozenset[str]:
-    """空白と記号の違いを除いて、連続する 5 文字の集まりにする"""
-    letters = re.sub(r"\W+", "", text)
-    last_start = max(len(letters) - _NGRAM_CHARS, 0)
-    return frozenset(letters[i : i + _NGRAM_CHARS] for i in range(last_start + 1))
-
-
-def _similarity(a: frozenset[str], b: frozenset[str]) -> float:
-    return len(a & b) / len(a | b)
