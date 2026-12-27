@@ -398,6 +398,54 @@ AWS_PROFILE=<プロファイル> uv run python scripts/rescore_answers.py data/e
 - Judge が採点できなければ「採点不能」とし、正答率の分母から外します
 - 測定どうしを比べるときは、質問セットの SHA-256 と Judge が同じであることを確かめてください
 
+## 理解度チェックの問題を作る
+
+教材のブロックから「はい・いいえ」の問題の候補を作り、人が確認したものだけを出題用にします。
+どのファイルも講義資料に由来するため、`data/quiz/`（`.gitignore` 済み）に置き、コミットしないでください。
+
+まず、講義のトピックを `data/quiz/topics/<講義>.json` に書きます。索引にはトピックがないので、
+教材のページ範囲で 3 つに分けます。
+
+```json
+{
+  "course_slug": "<コース>",
+  "lecture_slug": "<講義>",
+  "has_validation_set": false,
+  "topics": [
+    {
+      "slug": "gradient-descent",
+      "name": "勾配降下法",
+      "pages": [{"material_id": "<教材の ID>", "ranges": [{"first": 4, "last": 15}]}]
+    }
+  ]
+}
+```
+
+- `topics`: ちょうど 3 つ。同じページを 2 つのトピックに入れることはできません
+- `has_validation_set`: `true` にすると、理解度の推定の検証に使う問題を、出題用とは別に作ります
+
+```bash
+# 1. トピックごとに、問題の元にできるブロックの数がそろっているかを見る
+uv run python scripts/generate_questions.py <講義> --count-only
+
+# 2. 候補を作る。もう一度動かすと、まだ候補がないブロックの分だけを足す
+AWS_PROFILE=<プロファイル> uv run python scripts/generate_questions.py <講義>
+
+# 3. 正解を見ないで、すべての候補に答える（has_validation_set が true の講義だけ）
+uv run python scripts/answer_questions_blind.py <講義>
+
+# 4. 根拠と並べて、1 問ずつ「使う・使わない」を決める
+uv run python scripts/review_questions.py <講義>
+
+# 5. 出題用（questions/）と検証用（validation/）に書き出す
+uv run python scripts/export_questions.py <講義>
+```
+
+- 候補は、正解を見せずに教材だけで解かせて、同じ答えになったものだけを残します。1 つのブロックからは 1 問だけです
+- 3 と 4 は 1 問ごとに保存するので、Ctrl-C でやめても続きから始められます
+- 書き出しでは、トピックごとに「はい」と「いいえ」を同じ数にします。出題用は 1 トピック 8 問までです
+- 一度書き出した組は入れ替えません。すでにファイルがあれば、書き出しは失敗します
+
 ## 構成
 
 ```
@@ -418,6 +466,11 @@ scripts/measure_answers.py     # demo-api の回答を測る CLI
 scripts/rescore_answers.py     # 保存済みの回答を採点し直す CLI
 scripts/grade_answers.py       # 回答の一部を人が採点する CLI
 scripts/summarize_measurement.py  # 測定結果を集計する CLI
+src/quiz_authoring/            # 理解度チェックの問題の候補づくり・確認・書き出し
+scripts/generate_questions.py  # 教材のブロックから問題の候補を作る CLI
+scripts/answer_questions_blind.py  # 候補に、正解を見ないで答える CLI
+scripts/review_questions.py    # 候補を人が 1 問ずつ確認する CLI
+scripts/export_questions.py    # 確認済みの問題を、出題用と検証用に書き出す CLI
 ```
 
 検索の挙動は matsuolab/quri の検索ツールに合わせています:
