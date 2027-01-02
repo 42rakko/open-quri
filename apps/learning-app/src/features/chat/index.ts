@@ -48,6 +48,7 @@ export type {
 export { ChatHistoryList } from './components/chat-history-list'
 export { ChatPromptComposer } from './components/chat-prompt-composer'
 export type { ChatPromptComposerProps } from './components/chat-prompt-composer'
+export { serverCitationToItem } from './messageView'
 export { CitationPreviewDialog } from './components/citation-preview-dialog'
 export type { CitationPreviewDialogProps } from './components/citation-preview-dialog'
 export type { ScopeRef, ContextReference } from './threadContext'

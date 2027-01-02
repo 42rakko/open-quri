@@ -1,10 +1,13 @@
 import { Button } from '@quri/ui/button'
+import type { components } from '@quri/contracts/types'
+import type { CitationSourceItem } from '@/components/ui/citation-sources'
+import { serverCitationToItem } from '@/features/chat'
 import { ResultSummary, AnswerReviewCard } from '@/features/quiz'
 import { useTranslation } from '@/i18n/messages'
 import { resolveTopicName } from '@/lib/i18n'
 import { useLocaleStore } from '@/stores/localeStore'
 
-// --- View model types (screen-owned, contract 非依存) ---
+// --- View model types (screen-owned。citation だけはチャットの変換を使い回すため契約の型) ---
 
 export interface QuizResultTopicScore {
   topic_slug: string
@@ -24,6 +27,7 @@ export interface QuizResultAnswer {
   correct_answer: string
   explanation: string | null
   elapsed_ms: number
+  citation?: components['schemas']['Citation']
 }
 
 export interface QuizResultData {
@@ -38,9 +42,19 @@ interface QuizResultScreenProps {
   result: QuizResultData
   onRetry: () => void
   onBack: () => void
+  /** 根拠の教材を開く */
+  onOpenSource: (source: CitationSourceItem) => void
+  /** 問題についての質問文を持って、チャットで質問できる画面へ移る */
+  onAskAboutQuestion: (question: string) => void
 }
 
-export default function QuizResultScreen({ result, onRetry, onBack }: QuizResultScreenProps) {
+export default function QuizResultScreen({
+  result,
+  onRetry,
+  onBack,
+  onOpenSource,
+  onAskAboutQuestion,
+}: QuizResultScreenProps) {
   const t = useTranslation()
   // トピック名は UI 文言とは別に、設定された display locale で解決する。
   const locale = useLocaleStore((s) => s.locale)
@@ -90,6 +104,9 @@ export default function QuizResultScreen({ result, onRetry, onBack }: QuizResult
               userAnswer={answer.answer ?? null}
               correctAnswer={answer.correct_answer}
               explanation={answer.explanation}
+              source={answer.citation ? serverCitationToItem(answer.citation) : null}
+              onOpenSource={onOpenSource}
+              onAsk={onAskAboutQuestion}
             />
           ))}
         </div>

@@ -32,6 +32,7 @@ from src.infrastructure.retrieval.sqlite_retriever import (
     SqliteKeywordRetriever,
     SqliteVectorRetriever,
 )
+from src.infrastructure.source_material_query import SqliteSourceMaterialFinder
 from src.infrastructure.trace_log import IndexVersion, TraceLog
 from src.presentation.rest.courses import router as courses_router
 from src.presentation.rest.health import router as health_router
@@ -173,7 +174,11 @@ def create_app(
     # アプリケーション層の構築
     use_case = ChatUseCase(thread_repo, chat_engine, catalog_service, trace_recorder=trace_log)
     quiz_use_case = QuizUseCase(
-        question_sets, SqliteQuizSessionRepository(quiz_conn), catalog_service, random.Random()
+        question_sets,
+        SqliteQuizSessionRepository(quiz_conn),
+        catalog_service,
+        SqliteSourceMaterialFinder(_index_conn),
+        random.Random(),
     )
 
     # FastAPI アプリ生成

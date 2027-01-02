@@ -11,6 +11,8 @@ const meta = {
   args: {
     onRetry: () => alert('もう一度チェックする'),
     onBack: () => alert('講義に戻る'),
+    onOpenSource: (source) => alert(`教材を開く: ${source.title}`),
+    onAskAboutQuestion: (question) => alert(question),
   },
   decorators: [
     (Story) => (

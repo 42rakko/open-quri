@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import LecturePage from './LecturePage'
 import { TestApiProvider } from '@/test/api-test-utils'
+import type { DraftQuestionState } from '@/lib/draftQuestion'
 
 const mockApiGet = vi.fn()
 const mockTrackEvent = vi.fn()
@@ -165,7 +166,11 @@ const mockMaterialDetail = {
   source_label: null,
 }
 
-function renderLecturePage(courseSlug = 'llm-2026s', lectureSlug = 'lecture-01') {
+function renderLecturePage(
+  courseSlug = 'llm-2026s',
+  lectureSlug = 'lecture-01',
+  state?: DraftQuestionState
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -173,7 +178,9 @@ function renderLecturePage(courseSlug = 'llm-2026s', lectureSlug = 'lecture-01')
   return render(
     <QueryClientProvider client={queryClient}>
       <TestApiProvider>
-        <MemoryRouter initialEntries={[`/courses/${courseSlug}/lectures/${lectureSlug}`]}>
+        <MemoryRouter
+          initialEntries={[{ pathname: `/courses/${courseSlug}/lectures/${lectureSlug}`, state }]}
+        >
           <Routes>
             <Route path="/courses/:courseSlug/lectures/:lectureSlug" element={<LecturePage />} />
             <Route
@@ -234,6 +241,13 @@ describe('LecturePage', () => {
     const title = await screen.findByText('https://example.com — هندسة بنية المحول')
     expect(title).toHaveAttribute('lang', 'ar')
     expect(title).toHaveAttribute('dir', 'rtl')
+  })
+
+  it('ほかの画面から渡された質問を、送信せずに入力欄へ入れる', async () => {
+    renderLecturePage('llm-2026s', 'lecture-01', { draftQuestion: 'なぜですか' })
+
+    expect(await screen.findByDisplayValue('なぜですか')).toBeInTheDocument()
+    expect(mockTrackEvent).not.toHaveBeenCalledWith('chat_message_send', expect.anything())
   })
 
   it('講義タイトルと教材一覧を表示する', async () => {

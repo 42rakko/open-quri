@@ -15,6 +15,7 @@ import type { QuizQuestionItem } from '@/features/quiz'
 import { QuizInsufficientQuestionsScreen, QuizNotFoundScreen } from './quiz-error-screen'
 import ErrorFallback from '@/components/ErrorFallback'
 import type { QuizResultData } from './quiz-result-screen'
+import type { CitationSourceItem } from '@/components/ui/citation-sources'
 import { useTranslation } from '@/i18n/messages'
 
 // --- QuizView discriminated union ---
@@ -61,6 +62,8 @@ export type QuizView =
       result: QuizResultData
       onRetry: () => void
       onBack: () => void
+      onOpenSource: (source: CitationSourceItem) => void
+      onAskAboutQuestion: (question: string) => void
     }
 
 export type QuizScreenProps = {
@@ -117,7 +120,7 @@ function QuizScreenContent({ view }: { view: QuizView }) {
     case 'submitError':
       return null
     case 'result':
-      return <QuizResultScreen result={view.result} onRetry={view.onRetry} onBack={view.onBack} />
+      return <QuizResultScreen {...view} />
   }
 }
 

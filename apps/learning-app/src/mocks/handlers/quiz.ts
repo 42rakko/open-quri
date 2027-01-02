@@ -1,5 +1,6 @@
 import { http, HttpResponse, delay } from 'msw'
 
+import type { components } from '@quri/contracts/types'
 import { resolveLocalizedSelection, type Localized } from './users'
 
 // 問題本文と解説は同じ選択済み翻訳行から返し、その本文の locale を付与する
@@ -54,6 +55,7 @@ const mockQuizQuestions: Array<{
   correct_answer: 'yes' | 'no'
   question_type: 'yes_no'
   topics: Array<{ slug: string; names: Array<{ locale: string; name: string }> }>
+  citation?: components['schemas']['Citation']
 }> = [
   {
     id: crypto.randomUUID(),
@@ -69,6 +71,16 @@ const mockQuizQuestions: Array<{
     correct_answer: 'yes',
     question_type: 'yes_no',
     topics: [topics.transformer],
+    citation: {
+      source_type: 'material',
+      media_type: 'application/pdf',
+      title: '講義スライド',
+      excerpt:
+        'Transformer は再帰構造を持たず、系列内のすべてのトークンを同時に処理する。このため、時刻ごとに順に計算する RNN と違い、学習を並列化できる。',
+      material_id: 'llm-2026s-lecture-01-mat-1',
+      document_type: 'file',
+      page_number: 3,
+    },
   },
   {
     id: crypto.randomUUID(),
@@ -206,16 +218,18 @@ interface SubmitQuizRequest {
   answers: QuizAnswerInput[]
 }
 
-function selectedQuizRow(question: (typeof mockQuizQuestions)[number], includeExplanation = false) {
+function selectedQuizRow(question: (typeof mockQuizQuestions)[number], includeReview = false) {
   const selection = resolveLocalizedSelection(question.texts)
   return {
     question_text: selection.text,
     ...(selection.locale ? { locale: selection.locale } : {}),
-    ...(includeExplanation
+    ...(includeReview
       ? {
           explanation: selection.locale
             ? (question.explanations?.[selection.locale] ?? null)
             : null,
+          // 根拠が登録されていない問題では、項目ごと省く
+          ...(question.citation ? { citation: question.citation } : {}),
         }
       : {}),
   }

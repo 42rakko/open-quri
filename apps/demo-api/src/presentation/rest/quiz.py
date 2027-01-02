@@ -1,11 +1,12 @@
 """理解度チェック API ルート"""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 from py_models import (
+    Citation,
     ErrorResponse,
     QuestionTopicRef,
     QuizAnswerResult,
@@ -19,10 +20,12 @@ from py_models import (
 )
 from py_models.generated.models import (
     Answer,
+    CitationDocumentType,
     CorrectAnswer,
     DisplayLocale,
     Locale,
     QuestionType,
+    SourceType,
 )
 
 from src.application.quiz import (
@@ -34,8 +37,9 @@ from src.application.quiz import (
     QuizUnavailableError,
     SubmittedAnswer,
 )
-from src.application.quiz_session import QuizSession, SessionAnswer, TopicResult
+from src.application.quiz_session import QuizSession, SessionAnswer, SourceMaterial, TopicResult
 from src.presentation.rest.dependencies import QuizUseCaseDep
+from src.quiz_authoring.candidates import QuestionSource
 from src.quiz_authoring.questions import QuestionTopic
 
 router = APIRouter(tags=["quiz"])
@@ -83,6 +87,8 @@ async def fetch_quiz_questions(
 @router.post(
     "/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/sessions",
     status_code=status.HTTP_201_CREATED,
+    # 引用の document_id は省略と null で意味が違う（null は開けない教材）ので、設定した項目だけを返す
+    response_model_exclude_unset=True,
 )
 async def submit_quiz_session(
     course_slug: str, lecture_slug: str, request: SubmitQuizRequest, quiz: QuizUseCaseDep
@@ -98,7 +104,7 @@ async def submit_quiz_session(
         for a in request.answers
     ]
     session = await quiz.submit(course_slug, lecture_slug, answers, request.submission_id)
-    return _session_response(session)
+    return _session_response(session, await quiz.find_source_materials(session))
 
 
 @router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/my-sessions")
@@ -117,10 +123,11 @@ async def list_my_quiz_sessions(
     ]
 
 
-@router.get("/v1/quiz/my-sessions/{session_id}")
+@router.get("/v1/quiz/my-sessions/{session_id}", response_model_exclude_unset=True)
 async def get_my_quiz_session_result(session_id: UUID, quiz: QuizUseCaseDep) -> QuizSessionResponse:
     """受けた記録の結果を取得する"""
-    return _session_response(await quiz.get_session(session_id))
+    session = await quiz.get_session(session_id)
+    return _session_response(session, await quiz.find_source_materials(session))
 
 
 @router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/summary")
@@ -141,20 +148,27 @@ async def get_quiz_summary(
     )
 
 
-def _session_response(session: QuizSession) -> QuizSessionResponse:
+def _session_response(
+    session: QuizSession, source_materials: Mapping[UUID, SourceMaterial]
+) -> QuizSessionResponse:
     return QuizSessionResponse(
         session_id=session.session_id,
         score=session.score,
         total_questions=len(session.answers),
         total_elapsed_ms=session.total_elapsed_ms,
-        answers=[_answer_result(a, session.topics) for a in session.answers],
+        answers=[
+            _answer_result(a, session.topics, source_materials.get(a.question.source.block_id))
+            for a in session.answers
+        ],
         topic_scores=_topic_scores(session.topic_results),
     )
 
 
-def _answer_result(answer: SessionAnswer, topics: Iterable[QuestionTopic]) -> QuizAnswerResult:
+def _answer_result(
+    answer: SessionAnswer, topics: Iterable[QuestionTopic], material: SourceMaterial | None
+) -> QuizAnswerResult:
     question = answer.question
-    return QuizAnswerResult(
+    result = QuizAnswerResult(
         question_id=question.question_id,
         question_text=question.statement,
         locale=DisplayLocale("ja"),
@@ -166,6 +180,22 @@ def _answer_result(answer: SessionAnswer, topics: Iterable[QuestionTopic]) -> Qu
         elapsed_ms=answer.elapsed_ms,
         topics=_topic_refs(topics, question.topic_slug),
         explanation=question.explanation,
+    )
+    if material is not None:
+        result.citation = _citation(question.source, material)
+    return result
+
+
+def _citation(source: QuestionSource, material: SourceMaterial) -> Citation:
+    """教材名・ページ・抜粋は受けた時点の記録から取り、索引が変わっても見せる根拠を変えない"""
+    return Citation(
+        source_type=SourceType.material,
+        media_type=material.media_type,
+        title=source.material_title,
+        excerpt=source.content,
+        material_id=material.material_id,
+        document_type=CitationDocumentType.file,
+        page_number=source.page_number,
     )
 
 

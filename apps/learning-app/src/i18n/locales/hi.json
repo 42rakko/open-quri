@@ -321,6 +321,9 @@
   "quiz_result_user_correct_aria": "{answer} — आपका उत्तर, सही",
   "quiz_result_user_incorrect_aria": "{answer} — आपका उत्तर, गलत",
   "quiz_result_correct_answer_aria": "{answer} — सही उत्तर",
+  "quiz_result_show_source_button": "स्रोत देखें",
+  "quiz_result_ask_button": "इस प्रश्न के बारे में पूछें",
+  "quiz_result_ask_template": "कृपया बताएँ कि समझ की जाँच के इस प्रश्न का यही सही उत्तर क्यों है।\n\nप्रश्न: {question}\nमेरा उत्तर: {answer}\nसही उत्तर: {correct_answer}",
 
   "quiz_error_insufficient_title": "पर्याप्त प्रश्न नहीं हैं",
   "quiz_error_insufficient_description": "जाँच शुरू करने के लिए पर्याप्त प्रश्न नहीं हैं। कृपया और प्रश्न जोड़े जाने तक इंतज़ार करें।",

@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useViewTransitionNavigate as useNavigate } from '@/lib/useViewTransitionNavigate'
 import { ErrorBoundary } from 'react-error-boundary'
@@ -12,6 +12,10 @@ import {
   QuizSessionAccessDeniedScreen,
 } from '@/components/screen/quiz/quiz-error-screen'
 import ErrorFallback from '@/components/ErrorFallback'
+import type { CitationSourceItem } from '@/components/ui/citation-sources'
+import { CitationPreviewDialog } from '@/features/chat'
+import { MaterialPreview } from '@/features/course'
+import type { DraftQuestionState } from '@/lib/draftQuestion'
 import { useTranslation } from '@/i18n/messages'
 
 interface QuizResultDetailContentProps {
@@ -27,6 +31,7 @@ function QuizResultDetailContent({
 }: QuizResultDetailContentProps) {
   const navigate = useNavigate()
   const $api = useApi()
+  const [previewSource, setPreviewSource] = useState<CitationSourceItem | null>(null)
 
   const lectureUrl = `/courses/${courseSlug}/lectures/${lectureSlug}`
   const quizUrl = `/courses/${courseSlug}/lectures/${lectureSlug}/quiz`
@@ -38,11 +43,28 @@ function QuizResultDetailContent({
   })
 
   return (
-    <QuizResultScreen
-      result={data}
-      onBack={() => navigate(lectureUrl)}
-      onRetry={() => navigate(quizUrl)}
-    />
+    <>
+      <QuizResultScreen
+        result={data}
+        onBack={() => navigate(lectureUrl)}
+        onRetry={() => navigate(quizUrl)}
+        onOpenSource={setPreviewSource}
+        onAskAboutQuestion={(draftQuestion) =>
+          navigate(lectureUrl, { state: { draftQuestion } satisfies DraftQuestionState })
+        }
+      />
+      <CitationPreviewDialog
+        source={previewSource}
+        onClose={() => setPreviewSource(null)}
+        renderPreview={(s) => (
+          <MaterialPreview
+            materialId={s.materialId}
+            documentId={s.documentId}
+            initialPage={s.pageNumber}
+          />
+        )}
+      />
+    </>
   )
 }
 

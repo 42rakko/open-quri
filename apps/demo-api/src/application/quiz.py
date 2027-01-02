@@ -8,7 +8,13 @@ from uuid import UUID, uuid4
 
 from src.application.catalog import CatalogService
 from src.application.quiz_selection import QUESTIONS_PER_SESSION, select_questions
-from src.application.quiz_session import QuizSession, QuizSessionRepository, SessionAnswer
+from src.application.quiz_session import (
+    QuizSession,
+    QuizSessionRepository,
+    SessionAnswer,
+    SourceMaterial,
+    SourceMaterialFinder,
+)
 from src.quiz_authoring.questions import (
     Question,
     QuestionSet,
@@ -77,11 +83,13 @@ class QuizUseCase:
         question_sets: Mapping[LectureKey, QuestionSet],
         sessions: QuizSessionRepository,
         catalog: CatalogService,
+        source_materials: SourceMaterialFinder,
         rng: random.Random,
     ):
         self._question_sets = question_sets
         self._sessions = sessions
         self._catalog = catalog
+        self._source_materials = source_materials
         self._rng = rng
 
     async def select_questions(self, course_slug: str, lecture_slug: str) -> SelectedQuestions:
@@ -162,6 +170,12 @@ class QuizUseCase:
         if session is None:
             raise QuizNotFoundError(f"Session not found: {session_id}")
         return session
+
+    async def find_source_materials(self, session: QuizSession) -> Mapping[UUID, SourceMaterial]:
+        """記録にある根拠のブロックの ID ごとに、受講生が開ける教材を返す"""
+        return await self._source_materials.find_visible(
+            {a.question.source.block_id for a in session.answers}
+        )
 
     async def summarize(self, course_slug: str, lecture_slug: str) -> QuizSummary | None:
         """講義の成績のまとめ。まだ受けていなければ None

@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { useSuspenseQueries } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { useViewTransitionNavigate as useNavigate } from '@/lib/useViewTransitionNavigate'
 import { ErrorBoundary } from 'react-error-boundary'
 import {
@@ -24,6 +24,7 @@ import { fileTypeLabel } from '@/lib/file-type-label'
 import { displayedRevisedAt, selectedMaterialDocument } from '@/lib/material-document'
 import { useTranslation } from '@/i18n/messages'
 import { trackEvent } from '@/lib/analytics'
+import { readDraftQuestion } from '@/lib/draftQuestion'
 import { resolveTopicName } from '@/lib/i18n'
 import { useLocaleStore } from '@/stores/localeStore'
 import {
@@ -35,6 +36,7 @@ import {
 function LectureContent({ courseSlug, lectureSlug }: { courseSlug: string; lectureSlug: string }) {
   const t = useTranslation()
   const navigate = useNavigate()
+  const draftQuestion = readDraftQuestion(useLocation().state)
   const $api = useApi()
   const { sendMessage } = useChatStream()
   const renameThread = useRenameThread()
@@ -246,6 +248,7 @@ function LectureContent({ courseSlug, lectureSlug }: { courseSlug: string; lectu
     <LectureScreen
       title={lecture.title}
       titleLocale={lecture.title_locale}
+      draftQuestion={draftQuestion}
       promptSuggestions={recommendedQuestions}
       materials={materials}
       quizSummary={quizSummary}

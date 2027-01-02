@@ -49,6 +49,7 @@ from quri_chat_core.domain.value_objects.source_document import (
     DocumentTypeLiteral,
     SourceDocument,
     is_external_link_uri,
+    media_type_from_source_uri,
 )
 from quri_chat_core.infrastructure.agent_factory import DEFAULT_USAGE_LIMITS
 from quri_chat_core.infrastructure.agent_run_state import (
@@ -72,12 +73,6 @@ from quri_chat_core.infrastructure.thinking_tag_filter import ThinkingTagFilter
 from quri_chat_core.infrastructure.trace_record import TraceSink, build_trace_record
 
 logger = logging.getLogger(__name__)
-
-_EXTENSION_TO_MEDIA_TYPE: dict[str, str] = {
-    ".pdf": "application/pdf",
-    ".ipynb": "application/x-ipynb+json",
-    ".txt": "text/plain",
-}
 
 # UI に公開するツール名の allowlist。ここにないツールはイベントとして emit しない。
 # pydantic-ai 内部の output tool（final_result 等）は自動的に除外される。
@@ -158,14 +153,6 @@ async def record_answer_basis(
 
 # 内部専用 tool。_USER_VISIBLE_TOOLS に含めないことで UI 向け tool event から除外する。
 _ANSWER_BASIS_TOOL_NAME = record_answer_basis.__name__
-
-
-def _media_type_from_source_uri(source_uri: str) -> str:
-    """source_uri の拡張子から MIME タイプを導出する"""
-    for ext, media_type in _EXTENSION_TO_MEDIA_TYPE.items():
-        if source_uri.endswith(ext):
-            return media_type
-    return "application/octet-stream"
 
 
 _ANSWER_RULES = (
@@ -255,7 +242,7 @@ def _build_source_documents(cited_blocks: list[RetrievedBlock]) -> list[SourceDo
         docs.append(
             SourceDocument(
                 source_type="material",
-                media_type=_media_type_from_source_uri(block.source_uri),
+                media_type=media_type_from_source_uri(block.source_uri),
                 title=block.title,
                 excerpt=block.content,
                 material_id=block.material_id,

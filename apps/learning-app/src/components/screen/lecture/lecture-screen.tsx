@@ -57,6 +57,8 @@ export type LectureScreenProps = Pick<
   isQuizDisabled?: boolean
   /** プロンプト入力のプレースホルダ */
   placeholder?: string
+  /** 最初から入力欄に入れておく質問 */
+  draftQuestion?: string
   /** 入力欄の上に表示するプロンプトサジェスト */
   promptSuggestions?: string[]
   /** このスコープのチャット履歴 */
@@ -94,6 +96,7 @@ export function LectureScreen({
   isQuizAvailable,
   isQuizDisabled,
   placeholder,
+  draftQuestion,
   promptSuggestions = [],
   attachedContexts = [],
   availableContexts = [],
@@ -152,6 +155,7 @@ export function LectureScreen({
         <ChatPromptComposer
           placeholder={promptPlaceholder}
           submitLabel={t('common_send')}
+          defaultValue={draftQuestion}
           promptSuggestions={promptSuggestions}
           attachedContexts={attachedContexts}
           availableContexts={availableContexts}

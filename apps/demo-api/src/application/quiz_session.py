@@ -1,5 +1,6 @@
 """理解度チェックを受けた記録"""
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -65,6 +66,20 @@ class QuizSession:
             if answers:
                 results.append(TopicResult(topic, sum(a.is_correct for a in answers), len(answers)))
         return tuple(results)
+
+
+@dataclass(frozen=True)
+class SourceMaterial:
+    """問題の根拠がある教材。受けた記録にない、索引から引く項目だけを持つ"""
+
+    material_id: UUID
+    media_type: str
+
+
+class SourceMaterialFinder(Protocol):
+    async def find_visible(self, block_ids: Collection[UUID]) -> Mapping[UUID, SourceMaterial]:
+        """ブロックの ID ごとの教材を返す。今の索引にないものと、受講生に非公開のものは含めない"""
+        ...
 
 
 class QuizSessionRepository(Protocol):

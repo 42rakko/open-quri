@@ -7,6 +7,8 @@ import { useLocaleStore } from '@/stores/localeStore'
 
 type QuizSessionResponse = components['schemas']['QuizSessionResponse']
 
+const linkHandlers = { onOpenSource: vi.fn(), onAskAboutQuestion: vi.fn() }
+
 const mockResult: QuizSessionResponse = {
   session_id: 'session-1',
   score: 7,
@@ -38,6 +40,15 @@ const mockResult: QuizSessionResponse = {
       explanation: null,
       elapsed_ms: 4000,
       topics: [{ slug: 'transformers', names: [{ locale: 'ja', name: 'Transformer' }] }],
+      citation: {
+        source_type: 'material',
+        media_type: 'application/pdf',
+        title: '第1回 講義資料',
+        excerpt: '根拠になる本文',
+        material_id: 'material-1',
+        document_type: 'file',
+        page_number: 12,
+      },
     },
     {
       question_id: 'q-3',
@@ -71,26 +82,34 @@ const mockResult: QuizSessionResponse = {
 
 describe('QuizResultScreen', () => {
   it('スコアがパーセンテージで表示される', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('70%')).toBeInTheDocument()
     expect(screen.getByText('7問正解 / 10問中')).toBeInTheDocument()
   })
 
   it('自己確認であることを示す「理解度チェックの結果」見出しを表示する', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('理解度チェックの結果')).toBeInTheDocument()
   })
 
   it('合計応答時間が表示される', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText(/合計時間: 0:35/)).toBeInTheDocument()
   })
 
   it('トピック別の正答率が日本語名で表示される', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     // ResultSummary はトピック名を日本語ローカライズ名で表示する
     expect(screen.getAllByText('ニューラルネットワーク').length).toBeGreaterThanOrEqual(1)
@@ -100,7 +119,9 @@ describe('QuizResultScreen', () => {
   })
 
   it('各回答カードが表示される', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('問題1のテキスト')).toBeInTheDocument()
     expect(screen.getByText('問題2のテキスト')).toBeInTheDocument()
@@ -112,7 +133,9 @@ describe('QuizResultScreen', () => {
 
   it('「もう一度チェックする」ボタンで onRetry が呼ばれる', () => {
     const onRetry = vi.fn()
-    render(<QuizResultScreen result={mockResult} onRetry={onRetry} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={onRetry} onBack={vi.fn()} />
+    )
 
     fireEvent.click(screen.getAllByRole('button', { name: 'もう一度チェックする' })[0])
 
@@ -121,7 +144,9 @@ describe('QuizResultScreen', () => {
 
   it('「講義に戻る」ボタンで onBack が呼ばれる', () => {
     const onBack = vi.fn()
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={onBack} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={onBack} />
+    )
 
     fireEvent.click(screen.getAllByRole('button', { name: '講義に戻る' })[0])
 
@@ -129,13 +154,17 @@ describe('QuizResultScreen', () => {
   })
 
   it('解説のある問題の本文が結果画面に表示される', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('解説テキスト1')).toBeInTheDocument()
   })
 
   it('スキップ問題でも explanation が string なら本文が表示される', () => {
-    render(<QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('スキップ問題の解説')).toBeInTheDocument()
   })
@@ -162,7 +191,9 @@ describe('QuizResultScreen トピック名の locale 解決', () => {
       },
     ])
 
-    render(<QuizResultScreen result={result} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={result} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('Transformer Architecture')).toBeInTheDocument()
     expect(screen.queryByText('Transformerアーキテクチャ')).toBeNull()
@@ -179,7 +210,9 @@ describe('QuizResultScreen トピック名の locale 解決', () => {
       },
     ])
 
-    render(<QuizResultScreen result={result} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={result} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     // en 名が無いので ja 名にフォールバック。slug は露出しない。
     expect(screen.getByText('モデル評価')).toBeInTheDocument()
@@ -198,7 +231,9 @@ describe('QuizResultScreen トピック名の locale 解決', () => {
       },
     ])
 
-    render(<QuizResultScreen result={result} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={result} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     expect(screen.getByText('AI Safety')).toBeInTheDocument()
     expect(screen.queryByText('ai-safety')).toBeNull()
@@ -222,7 +257,9 @@ describe('QuizResultScreen トピック名の locale 解決', () => {
       },
     ])
 
-    render(<QuizResultScreen result={result} onRetry={vi.fn()} onBack={vi.fn()} />)
+    render(
+      <QuizResultScreen {...linkHandlers} result={result} onRetry={vi.fn()} onBack={vi.fn()} />
+    )
 
     // 正常 topic は表示される
     expect(screen.getByText('Transformerアーキテクチャ')).toBeInTheDocument()
@@ -233,4 +270,54 @@ describe('QuizResultScreen トピック名の locale 解決', () => {
     // resolveTopicName が null 時に ops 警告を出している
     expect(warnSpy).toHaveBeenCalled()
   })
+})
+
+describe('QuizResultScreen 間違いから学び直す', () => {
+  function renderResult() {
+    const handlers = { onOpenSource: vi.fn(), onAskAboutQuestion: vi.fn() }
+    render(
+      <QuizResultScreen result={mockResult} onRetry={vi.fn()} onBack={vi.fn()} {...handlers} />
+    )
+    return handlers
+  }
+
+  it('「根拠を見る」を押すと抜粋とページを出し、教材名から教材を開ける', () => {
+    const { onOpenSource } = renderResult()
+    expect(screen.queryByText('根拠になる本文')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '根拠を見る' }))
+    expect(screen.getByText('根拠になる本文')).toBeInTheDocument()
+    expect(screen.getByText('p.12')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /第1回 講義資料/ }))
+    expect(onOpenSource).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: '第1回 講義資料',
+        excerpt: '根拠になる本文',
+        materialId: 'material-1',
+        pageNumber: 12,
+      })
+    )
+  })
+
+  it('根拠のない問題には「根拠を見る」を出さない', () => {
+    renderResult()
+    // 3 問のうち、根拠があるのは 2 問目だけ
+    expect(screen.getAllByRole('button', { name: '根拠を見る' })).toHaveLength(1)
+  })
+
+  it.each([
+    [1, '問題2のテキスト', 'いいえ', 'はい'],
+    [2, '問題3のテキスト', 'スキップ', 'いいえ'],
+  ])(
+    '「この問題について質問する」を押すと問題文と回答と正解を入れた質問を渡す（%i）',
+    (index, question, answer, correctAnswer) => {
+      const { onAskAboutQuestion } = renderResult()
+      fireEvent.click(screen.getAllByRole('button', { name: 'この問題について質問する' })[index])
+      expect(onAskAboutQuestion).toHaveBeenCalledWith(
+        '理解度チェックの次の問題は、なぜこの正解になるのか教えてください。\n\n' +
+          `問題: ${question}\n自分の回答: ${answer}\n正解: ${correctAnswer}`
+      )
+    }
+  )
 })

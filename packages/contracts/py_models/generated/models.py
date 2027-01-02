@@ -253,30 +253,13 @@ class CorrectAnswer(StrEnum):
     no = "no"
 
 
-class QuizAnswerResult(BaseModel):
-    question_id: Annotated[UUID, Field(description="問題ID（external_id）")]
-    question_text: Annotated[str, Field(description="問題文")]
-    locale: Annotated[
-        DisplayLocale | None,
-        Field(
-            description="問題文と、設定されている場合は解説が属する選択済み翻訳行の実際の言語。受講生のUI表示言語とは独立する。解説を別言語から独立して選ばない。省略時は問題文の実言語が不明であり、UI表示言語から推定しない。"
-        ),
-    ] = None
-    question_type: Annotated[QuestionType, Field(description="問題タイプ")]
-    is_skipped: Annotated[bool, Field(description="スキップしたかどうか")]
-    is_correct: Annotated[bool, Field(description="正解かどうか")]
-    answer: Annotated[
-        Answer | None, Field(description="ユーザーの回答（スキップ時はnull）")
-    ] = None
-    correct_answer: Annotated[CorrectAnswer, Field(description="正解")]
-    elapsed_ms: Annotated[int, Field(description="回答にかかった時間（ミリ秒）")]
-    topics: Annotated[
-        list[QuestionTopicRef], Field(description="この問題に紐付くトピック")
-    ]
-    explanation: Annotated[
-        str | None,
-        Field(description="講師が設定した解説文（任意項目。未設定の場合は null）"),
-    ]
+class SourceType(StrEnum):
+    material = "material"
+
+
+class CitationDocumentType(StrEnum):
+    file = "file"
+    link = "link"
 
 
 class TopicScore(BaseModel):
@@ -505,10 +488,6 @@ class AnswerText(RootModel[str]):
     ]
 
 
-class SourceType(StrEnum):
-    material = "material"
-
-
 class InstructorQuestionStatus(StrEnum):
     open = "open"
     closed = "closed"
@@ -522,11 +501,6 @@ class MessageFeedbackType(StrEnum):
 class MessageRole(StrEnum):
     user = "user"
     assistant = "assistant"
-
-
-class CitationDocumentType(StrEnum):
-    file = "file"
-    link = "link"
 
 
 class Type7(StrEnum):
@@ -897,74 +871,6 @@ class SubmitQuizRequest(BaseModel):
     ] = None
 
 
-class QuizSessionResponse(BaseModel):
-    session_id: Annotated[UUID, Field(description="セッションID（external_id）")]
-    score: Annotated[int, Field(description="正答数")]
-    total_questions: Annotated[int, Field(description="出題数")]
-    total_elapsed_ms: Annotated[int, Field(description="合計回答時間（ミリ秒）")]
-    answers: Annotated[list[QuizAnswerResult], Field(description="各問題の回答結果")]
-    topic_scores: Annotated[list[TopicScore], Field(description="トピック別スコア")]
-
-
-class Location(BaseModel):
-    segments: Annotated[
-        list[LocationSegment], Field(description="ユーザーの現在地を表すセグメント配列")
-    ]
-
-
-class Parent(RootModel[RootParent | SequenceParent]):
-    root: Annotated[RootParent | SequenceParent, Field(discriminator="type")]
-
-
-class ThreadListResponse(BaseModel):
-    threads: Annotated[list[ThreadListItem], Field(description="スレッド一覧")]
-
-
-class InstructorQuestionThreadItem(BaseModel):
-    id: Annotated[
-        UUID,
-        Field(
-            description="講師への質問ID",
-            examples=["550e8400-e29b-41d4-a716-446655440010"],
-        ),
-    ]
-    status: InstructorQuestionStatus
-    scope: Annotated[Scope, Field(description="講師へ質問した時点のスレッドスコープ")]
-    question_text: Annotated[
-        str,
-        Field(
-            description="講師へ送った質問文",
-            examples=["このAI回答の前提を講師に確認したいです。"],
-            min_length=1,
-        ),
-    ]
-    answer_text: Annotated[
-        AnswerText | None,
-        Field(
-            description="講師からの回答本文。未回答の場合は null。",
-            examples=["講義資料 p.12 の定義に従うと、この式変形で問題ありません。"],
-        ),
-    ]
-    asked_at: Annotated[
-        AwareDatetime,
-        Field(description="講師への質問送信日時", examples=["2026-06-16T10:00:00Z"]),
-    ]
-    answered_at: Annotated[
-        AwareDatetime | None,
-        Field(
-            description="講師が回答した日時。未回答の場合は null。",
-            examples=["2026-06-17T09:30:00Z"],
-        ),
-    ]
-    answer_read_at: Annotated[
-        AwareDatetime | None,
-        Field(
-            description="受講生が回答を確認した日時。未回答または未読の場合は null。",
-            examples=["2026-06-17T10:00:00Z"],
-        ),
-    ]
-
-
 class Citation(BaseModel):
     source_type: Annotated[
         SourceType, Field(description="引用元のドキュメント種別", examples=["material"])
@@ -1027,6 +933,65 @@ class Citation(BaseModel):
     page_number: Annotated[
         int | None, Field(description="引用元のページ番号", examples=[5], ge=1)
     ] = None
+
+
+class Location(BaseModel):
+    segments: Annotated[
+        list[LocationSegment], Field(description="ユーザーの現在地を表すセグメント配列")
+    ]
+
+
+class Parent(RootModel[RootParent | SequenceParent]):
+    root: Annotated[RootParent | SequenceParent, Field(discriminator="type")]
+
+
+class ThreadListResponse(BaseModel):
+    threads: Annotated[list[ThreadListItem], Field(description="スレッド一覧")]
+
+
+class InstructorQuestionThreadItem(BaseModel):
+    id: Annotated[
+        UUID,
+        Field(
+            description="講師への質問ID",
+            examples=["550e8400-e29b-41d4-a716-446655440010"],
+        ),
+    ]
+    status: InstructorQuestionStatus
+    scope: Annotated[Scope, Field(description="講師へ質問した時点のスレッドスコープ")]
+    question_text: Annotated[
+        str,
+        Field(
+            description="講師へ送った質問文",
+            examples=["このAI回答の前提を講師に確認したいです。"],
+            min_length=1,
+        ),
+    ]
+    answer_text: Annotated[
+        AnswerText | None,
+        Field(
+            description="講師からの回答本文。未回答の場合は null。",
+            examples=["講義資料 p.12 の定義に従うと、この式変形で問題ありません。"],
+        ),
+    ]
+    asked_at: Annotated[
+        AwareDatetime,
+        Field(description="講師への質問送信日時", examples=["2026-06-16T10:00:00Z"]),
+    ]
+    answered_at: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="講師が回答した日時。未回答の場合は null。",
+            examples=["2026-06-17T09:30:00Z"],
+        ),
+    ]
+    answer_read_at: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="受講生が回答を確認した日時。未回答または未読の場合は null。",
+            examples=["2026-06-17T10:00:00Z"],
+        ),
+    ]
 
 
 class TraceStep(RootModel[ThoughtTraceStep | ToolCallTraceStep]):
@@ -1148,6 +1113,38 @@ class Annotation(RootModel[Note]):
             discriminator="kind",
         ),
     ]
+
+
+class QuizAnswerResult(BaseModel):
+    question_id: Annotated[UUID, Field(description="問題ID（external_id）")]
+    question_text: Annotated[str, Field(description="問題文")]
+    locale: Annotated[
+        DisplayLocale | None,
+        Field(
+            description="問題文と、設定されている場合は解説が属する選択済み翻訳行の実際の言語。受講生のUI表示言語とは独立する。解説を別言語から独立して選ばない。省略時は問題文の実言語が不明であり、UI表示言語から推定しない。"
+        ),
+    ] = None
+    question_type: Annotated[QuestionType, Field(description="問題タイプ")]
+    is_skipped: Annotated[bool, Field(description="スキップしたかどうか")]
+    is_correct: Annotated[bool, Field(description="正解かどうか")]
+    answer: Annotated[
+        Answer | None, Field(description="ユーザーの回答（スキップ時はnull）")
+    ] = None
+    correct_answer: Annotated[CorrectAnswer, Field(description="正解")]
+    elapsed_ms: Annotated[int, Field(description="回答にかかった時間（ミリ秒）")]
+    topics: Annotated[
+        list[QuestionTopicRef], Field(description="この問題に紐付くトピック")
+    ]
+    explanation: Annotated[
+        str | None,
+        Field(description="講師が設定した解説文（任意項目。未設定の場合は null）"),
+    ]
+    citation: Annotated[
+        Citation | None,
+        Field(
+            description="問題の根拠にした教材の箇所。根拠がないか、受講生が開けない教材なら省略する。"
+        ),
+    ] = None
 
 
 class ChatRequest(BaseModel):
@@ -1288,6 +1285,15 @@ class ChatMessage(BaseModel):
             ],
         ),
     ]
+
+
+class QuizSessionResponse(BaseModel):
+    session_id: Annotated[UUID, Field(description="セッションID（external_id）")]
+    score: Annotated[int, Field(description="正答数")]
+    total_questions: Annotated[int, Field(description="出題数")]
+    total_elapsed_ms: Annotated[int, Field(description="合計回答時間（ミリ秒）")]
+    answers: Annotated[list[QuizAnswerResult], Field(description="各問題の回答結果")]
+    topic_scores: Annotated[list[TopicScore], Field(description="トピック別スコア")]
 
 
 class ThreadDetail(BaseModel):

@@ -182,6 +182,16 @@ export const ResultScreen: Story = {
               question_type: 'yes_no',
               is_skipped: false,
               is_correct: true,
+              citation: {
+                source_type: 'material',
+                media_type: 'application/pdf',
+                title: '講義スライド',
+                excerpt:
+                  'Transformer は再帰構造を持たず、系列内のすべてのトークンを同時に処理する。',
+                material_id: 'material-1',
+                document_type: 'file',
+                page_number: 3,
+              },
               answer: 'yes',
               correct_answer: 'yes',
               explanation:
@@ -378,6 +388,8 @@ export const ResultScreen: Story = {
         },
         onRetry: () => alert('もう一度受ける'),
         onBack: () => alert('講義に戻る'),
+        onOpenSource: (source) => alert(`教材を開く: ${source.title}`),
+        onAskAboutQuestion: (question) => alert(question),
       }}
     />
   ),

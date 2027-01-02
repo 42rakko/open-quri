@@ -1888,6 +1888,8 @@ export interface components {
             topics: components["schemas"]["QuestionTopicRef"][];
             /** @description 講師が設定した解説文（任意項目。未設定の場合は null） */
             explanation: string | null;
+            /** @description 問題の根拠にした教材の箇所。根拠がないか、受講生が開けない教材なら省略する。 */
+            citation?: components["schemas"]["Citation"];
         };
         TopicScore: {
             /** @description トピックのslug */

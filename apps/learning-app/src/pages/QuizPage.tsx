@@ -11,6 +11,10 @@ import { QuizScreen } from '@/components/screen/quiz/quiz-screen'
 import type { QuizView } from '@/components/screen/quiz/quiz-screen'
 import ErrorFallback from '@/components/ErrorFallback'
 import type { components } from '@quri/contracts/types'
+import type { CitationSourceItem } from '@/components/ui/citation-sources'
+import { CitationPreviewDialog } from '@/features/chat'
+import { MaterialPreview } from '@/features/course'
+import type { DraftQuestionState } from '@/lib/draftQuestion'
 import { useTranslation } from '@/i18n/messages'
 import { trackEvent } from '@/lib/analytics'
 
@@ -32,6 +36,7 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
   const queryClient = useQueryClient()
   const [phase, setPhase] = useState<QuizPhase>('start')
   const [abortDialogOpen, setAbortDialogOpen] = useState(false)
+  const [previewSource, setPreviewSource] = useState<CitationSourceItem | null>(null)
   const [sessionResult, setSessionResult] = useState<QuizSessionResponse | null>(null)
   const [submitError, setSubmitError] = useState<{
     type: 'validation' | 'not_found' | 'network' | 'disabled' | 'question_changed'
@@ -261,6 +266,9 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
       result: sessionResult,
       onRetry: handleRetry,
       onBack: handleBackToLecture,
+      onOpenSource: setPreviewSource,
+      onAskAboutQuestion: (draftQuestion) =>
+        navigate(lecturePageUrl, { state: { draftQuestion } satisfies DraftQuestionState }),
     }
     onClose = () => navigate(lecturePageUrl)
   } else if (phase === 'submitting' && submitError) {
@@ -356,7 +364,22 @@ function QuizContent({ courseSlug, lectureSlug }: QuizContentProps) {
     onClose = () => navigate(lecturePageUrl)
   }
 
-  return <QuizScreen onClose={onClose} view={view} />
+  return (
+    <>
+      <QuizScreen onClose={onClose} view={view} />
+      <CitationPreviewDialog
+        source={previewSource}
+        onClose={() => setPreviewSource(null)}
+        renderPreview={(s) => (
+          <MaterialPreview
+            materialId={s.materialId}
+            documentId={s.documentId}
+            initialPage={s.pageNumber}
+          />
+        )}
+      />
+    </>
+  )
 }
 
 export default function QuizPage() {

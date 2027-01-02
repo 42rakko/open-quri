@@ -1,6 +1,8 @@
 """理解度チェック API のテスト"""
 
+import sqlite3
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -9,6 +11,7 @@ from httpx import ASGITransport, AsyncClient, Response
 
 from src.config import AgentSettings
 from src.main import create_app
+from src.quiz_authoring.candidates import QuestionSource
 from src.quiz_authoring.files import replace_document
 from src.quiz_authoring.questions import Question, QuestionSet
 from tests.conftest import FakeChatEngine
@@ -41,6 +44,32 @@ def agent_settings(agent_settings: AgentSettings) -> AgentSettings:
     """nn だけに問題を置いた設定"""
     _write_questions(agent_settings, _nn_questions())
     return agent_settings
+
+
+def _nn_questions_from(block_id: str) -> QuestionSet:
+    """すべての問題の根拠を block_id とする問題。教材名と本文は索引と違う"""
+    source = QuestionSource(
+        block_id=UUID(block_id),
+        material_title="受けた時点の教材名",
+        page_number=3,
+        content="受けた時点の本文",
+    )
+    questions = _nn_questions()
+    return questions.model_copy(
+        update={
+            "questions": tuple(q.model_copy(update={"source": source}) for q in questions.questions)
+        }
+    )
+
+
+def _block_of(settings: AgentSettings, material_title: str) -> tuple[str, str]:
+    """索引にある教材の、最初のブロックの ID と教材の ID"""
+    with closing(sqlite3.connect(settings.index_db_path)) as conn:
+        return conn.execute(
+            "SELECT b.id, m.id FROM blocks b JOIN materials m ON m.id = b.material_id "
+            "WHERE m.title = ? ORDER BY b.block_number",
+            (material_title,),
+        ).fetchone()
 
 
 def _write_questions(settings: AgentSettings, questions: QuestionSet) -> None:
@@ -291,6 +320,42 @@ class TestPastSessions:
             history = await restarted.get(f"{_NN}/my-sessions")
         assert past.json() == submitted
         assert [i["session_id"] for i in history.json()] == [submitted["session_id"]]
+
+
+class TestCitation:
+    async def test_受けた時点の記録と索引の教材から引用を作る(
+        self, agent_settings: AgentSettings
+    ) -> None:
+        block_id, material_id = _block_of(agent_settings, "NN 講義ノート")
+        _write_questions(agent_settings, _nn_questions_from(block_id))
+
+        async with _restarted(agent_settings) as restarted:
+            submitted = (await _submit(restarted, await _answers(restarted))).json()
+            past = await restarted.get(f"/v1/quiz/my-sessions/{submitted['session_id']}")
+        assert [a["citation"] for a in submitted["answers"]] == [
+            {
+                "source_type": "material",
+                "media_type": "text/plain",
+                "title": "受けた時点の教材名",
+                "excerpt": "受けた時点の本文",
+                "material_id": material_id,
+                "document_type": "file",
+                "page_number": 3,
+            }
+        ] * 10
+        assert past.json() == submitted
+
+    async def test_根拠のブロックが索引になければ引用を付けない(self, client: AsyncClient) -> None:
+        submitted = (await _submit(client, await _answers(client))).json()
+        assert all("citation" not in a for a in submitted["answers"])
+
+    async def test_非公開の教材なら引用を付けない(self, agent_settings: AgentSettings) -> None:
+        block_id, _ = _block_of(agent_settings, "非公開ドラフト")
+        _write_questions(agent_settings, _nn_questions_from(block_id))
+
+        async with _restarted(agent_settings) as restarted:
+            submitted = (await _submit(restarted, await _answers(restarted))).json()
+        assert all("citation" not in a for a in submitted["answers"])
 
 
 class TestSummary:
