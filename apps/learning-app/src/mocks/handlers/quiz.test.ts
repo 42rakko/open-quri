@@ -326,4 +326,19 @@ describe('Quiz API Handler', () => {
       )
     })
   })
+
+  it('結果に根拠の引用がある問題とない問題を両方含める', async () => {
+    const response = await fetch('/v1/quiz/my-sessions/session-1')
+    const data = await response.json()
+
+    const withCitation = data.answers.filter((a: object) => 'citation' in a)
+    expect(withCitation.length).toBeGreaterThan(0)
+    expect(withCitation.length).toBeLessThan(data.answers.length)
+    expect(withCitation[0].citation).toMatchObject({
+      source_type: 'material',
+      excerpt: expect.any(String),
+      material_id: expect.any(String),
+      page_number: expect.any(Number),
+    })
+  })
 })

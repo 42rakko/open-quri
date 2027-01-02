@@ -36,4 +36,23 @@ describe('ChatPromptComposer', () => {
     await user.click(screen.getByRole('button', { name: '送信' }))
     expect(onSubmit).toHaveBeenCalledWith('Attentionについて')
   })
+
+  it('初期値を入力欄に入れ、送信は利用者に任せる', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    render(
+      <ChatPromptComposer
+        placeholder="質問を入力"
+        submitLabel="送信"
+        defaultValue="なぜですか"
+        onSubmit={onSubmit}
+      />
+    )
+
+    expect(screen.getByPlaceholderText('質問を入力')).toHaveValue('なぜですか')
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: '送信' }))
+    expect(onSubmit).toHaveBeenCalledWith('なぜですか')
+  })
 })

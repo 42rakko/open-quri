@@ -321,6 +321,9 @@
   "quiz_result_user_correct_aria": "{answer} — tu respuesta, correcta",
   "quiz_result_user_incorrect_aria": "{answer} — tu respuesta, incorrecta",
   "quiz_result_correct_answer_aria": "{answer} — respuesta correcta",
+  "quiz_result_show_source_button": "Ver la fuente",
+  "quiz_result_ask_button": "Preguntar sobre esta pregunta",
+  "quiz_result_ask_template": "Explícame por qué esta es la respuesta correcta a la siguiente pregunta de la autoevaluación.\n\nPregunta: {question}\nMi respuesta: {answer}\nRespuesta correcta: {correct_answer}",
 
   "quiz_error_insufficient_title": "No hay suficientes preguntas",
   "quiz_error_insufficient_description": "No hay suficientes preguntas para iniciar la autoevaluación. Espera a que se añadan más.",

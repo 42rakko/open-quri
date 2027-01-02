@@ -78,8 +78,8 @@ vi.mock('@/pages/QuizPage', () => ({
   default: () => <div data-testid="quiz-page">QuizPage</div>,
 }))
 
-vi.mock('@/pages/ResultsPage', () => ({
-  default: () => <div data-testid="results-page">ResultsPage</div>,
+vi.mock('@/pages/QuizResultDetailPage', () => ({
+  default: () => <div data-testid="quiz-result-page">QuizResultDetailPage</div>,
 }))
 function mockAppApiGet(courses: unknown[] = []) {
   mockApiGet.mockImplementation((url: string) => {

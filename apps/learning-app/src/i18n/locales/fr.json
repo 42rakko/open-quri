@@ -321,6 +321,9 @@
   "quiz_result_user_correct_aria": "{answer} — votre réponse, correcte",
   "quiz_result_user_incorrect_aria": "{answer} — votre réponse, incorrecte",
   "quiz_result_correct_answer_aria": "{answer} — bonne réponse",
+  "quiz_result_show_source_button": "Voir la source",
+  "quiz_result_ask_button": "Poser une question à ce sujet",
+  "quiz_result_ask_template": "Expliquez-moi pourquoi c’est la bonne réponse à cette question du test de compréhension.\n\nQuestion : {question}\nMa réponse : {answer}\nBonne réponse : {correct_answer}",
 
   "quiz_error_insufficient_title": "Pas assez de questions",
   "quiz_error_insufficient_description": "Il n’y a pas assez de questions pour commencer le test. Veuillez attendre que d’autres questions soient ajoutées.",

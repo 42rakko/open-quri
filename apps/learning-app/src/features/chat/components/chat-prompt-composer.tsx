@@ -14,6 +14,8 @@ import { ChatSuggestion, ChatSuggestions } from '@/components/ui/chat-suggestion
 export type ChatPromptComposerProps = Readonly<{
   placeholder: string
   submitLabel: string
+  /** 最初から入力欄に入れておく質問。送信は利用者が行う */
+  defaultValue?: string
   promptSuggestions?: string[]
   attachedContexts?: PromptInputContextItem[]
   availableContexts?: PromptInputContextItem[]
@@ -27,6 +29,7 @@ export type ChatPromptComposerProps = Readonly<{
 export function ChatPromptComposer({
   placeholder,
   submitLabel,
+  defaultValue,
   promptSuggestions = [],
   attachedContexts = [],
   availableContexts = [],
@@ -56,7 +59,7 @@ export function ChatPromptComposer({
         }}
       >
         <PromptInputContextChips items={attachedContexts} onRemove={onDetachContext} />
-        <PromptInputTextarea placeholder={placeholder} />
+        <PromptInputTextarea placeholder={placeholder} defaultValue={defaultValue} />
         <PromptInputActions>
           <PromptInputContextPicker
             attached={attachedContexts}

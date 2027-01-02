@@ -331,6 +331,9 @@
   "quiz_result_user_correct_aria": "{answer} — إجابتك، صحيحة",
   "quiz_result_user_incorrect_aria": "{answer} — إجابتك، غير صحيحة",
   "quiz_result_correct_answer_aria": "{answer} — الإجابة الصحيحة",
+  "quiz_result_show_source_button": "عرض المصدر",
+  "quiz_result_ask_button": "اسأل عن هذا السؤال",
+  "quiz_result_ask_template": "يرجى توضيح سبب كون هذه هي الإجابة الصحيحة للسؤال التالي من اختبار الفهم.\n\nالسؤال: {question}\nإجابتي: {answer}\nالإجابة الصحيحة: {correct_answer}",
 
   "quiz_error_insufficient_title": "عدد الأسئلة غير كافٍ",
   "quiz_error_insufficient_description": "لا توجد أسئلة كافية لبدء الاختبار. يُرجى الانتظار حتى تُضاف أسئلة أخرى.",

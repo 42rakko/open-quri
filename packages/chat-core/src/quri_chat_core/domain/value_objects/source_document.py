@@ -10,6 +10,12 @@ from uuid import UUID
 
 DocumentTypeLiteral = Literal["file", "link"]
 
+_EXTENSION_TO_MEDIA_TYPE: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".ipynb": "application/x-ipynb+json",
+    ".txt": "text/plain",
+}
+
 
 def is_external_link_uri(source_uri: str) -> bool:
     """ブラウザの別タブで開ける外部リンク URL かを判定する。
@@ -21,6 +27,14 @@ def is_external_link_uri(source_uri: str) -> bool:
     LinkDocument を引用元から除外する）の判定基準を 1 箇所に集約するための共有関数。
     """
     return source_uri.startswith(("http://", "https://"))
+
+
+def media_type_from_source_uri(source_uri: str) -> str:
+    """source_uri の拡張子から MIME タイプを導出する"""
+    for ext, media_type in _EXTENSION_TO_MEDIA_TYPE.items():
+        if source_uri.endswith(ext):
+            return media_type
+    return "application/octet-stream"
 
 
 @dataclass(frozen=True)

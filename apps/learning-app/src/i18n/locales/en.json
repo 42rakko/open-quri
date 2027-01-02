@@ -331,6 +331,9 @@
   "quiz_result_user_correct_aria": "{answer} — your answer, correct",
   "quiz_result_user_incorrect_aria": "{answer} — your answer, incorrect",
   "quiz_result_correct_answer_aria": "{answer} — correct answer",
+  "quiz_result_show_source_button": "View source",
+  "quiz_result_ask_button": "Ask about this question",
+  "quiz_result_ask_template": "Please explain why this is the correct answer to the following understanding check question.\n\nQuestion: {question}\nMy answer: {answer}\nCorrect answer: {correct_answer}",
 
   "quiz_error_insufficient_title": "Not enough questions",
   "quiz_error_insufficient_description": "There are not enough questions to start the check. Please wait until more are added.",

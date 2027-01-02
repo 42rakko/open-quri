@@ -331,6 +331,9 @@
   "quiz_result_user_correct_aria": "{answer} — あなたの回答、正解",
   "quiz_result_user_incorrect_aria": "{answer} — あなたの回答、不正解",
   "quiz_result_correct_answer_aria": "{answer} — 正解",
+  "quiz_result_show_source_button": "根拠を見る",
+  "quiz_result_ask_button": "この問題について質問する",
+  "quiz_result_ask_template": "理解度チェックの次の問題は、なぜこの正解になるのか教えてください。\n\n問題: {question}\n自分の回答: {answer}\n正解: {correct_answer}",
 
   "quiz_error_insufficient_title": "問題数が不足しています",
   "quiz_error_insufficient_description": "出題に必要な問題が不足しています。問題が追加されるまでお待ちください。",

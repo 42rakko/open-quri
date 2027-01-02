@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import QuizPage from './QuizPage'
 import QuizEnabledGuard from '@/app/QuizEnabledGuard'
 import { TestApiProvider } from '@/test/api-test-utils'
@@ -23,6 +23,17 @@ vi.mock('@/lib/api', async (importOriginal) => {
 vi.mock('@/lib/analytics', () => ({
   trackEvent: (...args: unknown[]) => mockTrackEvent(...args),
 }))
+
+// barrel は pdfjs を引き込み DOMMatrix の無い jsdom で落ちる
+vi.mock('@/features/course', () => ({
+  MaterialPreview: ({ materialId, initialPage }: { materialId: string; initialPage?: number }) => (
+    <div data-testid="material-preview">{`${materialId}:${initialPage}`}</div>
+  ),
+}))
+
+function LecturePageProbe() {
+  return <div data-testid="lecture-page">{useLocation().state?.draftQuestion}</div>
+}
 
 const mockCourse = {
   slug: 'llm-2026s',
@@ -121,7 +132,7 @@ function renderQuizPage(courseSlug = 'llm-2026s', lectureSlug = 'lecture-01') {
             </Route>
             <Route
               path="/courses/:courseSlug/lectures/:lectureSlug"
-              element={<div data-testid="lecture-page">lecture page</div>}
+              element={<LecturePageProbe />}
             />
             <Route
               path="/courses/:courseSlug"
@@ -353,6 +364,15 @@ describe('QuizPage', () => {
           correct_answer: 'yes',
           elapsed_ms: 3000,
           topics: [{ slug: 'topic-a', names: [{ locale: 'ja', name: 'トピックA' }] }],
+          citation: {
+            source_type: 'material',
+            media_type: 'application/pdf',
+            title: '講義資料',
+            excerpt: '根拠になる本文',
+            material_id: 'material-1',
+            document_type: 'file',
+            page_number: 12,
+          },
         },
       ],
       topic_scores: [
@@ -401,6 +421,22 @@ describe('QuizPage', () => {
       await waitFor(() => {
         expect(screen.getByText('100%')).toBeInTheDocument()
       })
+
+      vi.restoreAllMocks()
+    })
+
+    it('結果画面から根拠の教材を開き、問題についての質問を持って講義画面へ移れる', async () => {
+      await answerAllAndSubmit(() =>
+        Promise.resolve(new Response(JSON.stringify(mockSessionResult), { status: 201 }))
+      )
+
+      fireEvent.click(await screen.findByRole('button', { name: '根拠を見る' }))
+      fireEvent.click(screen.getByRole('button', { name: /講義資料/ }))
+      expect(await screen.findByTestId('material-preview')).toHaveTextContent('material-1:12')
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+      fireEvent.click(screen.getByRole('button', { name: 'この問題について質問する' }))
+      expect(await screen.findByTestId('lecture-page')).toHaveTextContent('問題1のテキスト')
 
       vi.restoreAllMocks()
     })
