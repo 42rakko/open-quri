@@ -27,6 +27,26 @@ describe('Materials API Handler', () => {
     expect(data[0].lectures.length).toBe(5)
   })
 
+  it('コース一覧と講義一覧は、問題がある講義だけ is_quiz_available: true を返す', async () => {
+    const courses = await (await fetch('/v1/users/me/courses')).json()
+    const lectures = await (await fetch('/v1/courses/llm-2026s/lectures')).json()
+    const availability = (items: Array<{ slug: string; is_quiz_available: boolean }>) =>
+      Object.fromEntries(items.map((l) => [l.slug, l.is_quiz_available]))
+
+    expect(availability(lectures)).toMatchObject({ 'lecture-01': true, 'lecture-05': false })
+    expect(availability(courses[0].lectures)).toEqual(availability(lectures))
+  })
+
+  it('理解度チェックが無効なコースの講義は is_quiz_available: false を返す', async () => {
+    const courses = await (await fetch('/v1/users/me/courses')).json()
+    const seminar = courses.find((c: { slug: string }) => c.slug === 'ai-seminar-2026s')
+    const available = seminar.lectures.filter(
+      (l: { is_quiz_available: boolean }) => l.is_quiz_available
+    )
+    expect(seminar.lectures.length).toBeGreaterThan(0)
+    expect(available).toEqual([])
+  })
+
   it('コース詳細をCourseDetail形式で返す', async () => {
     const response = await fetch('/v1/courses/llm-2026s')
     const data = await response.json()

@@ -74,6 +74,8 @@
   "home_suggest_summarize": "Resume esta clase",
   "home_suggest_explain_terms": "Explica los términos clave",
   "home_suggest_check_understanding": "Quiero comprobar lo que he aprendido",
+  "home_pick_lecture_to_ask_title": "¿Sobre qué clase quieres preguntar?",
+  "home_pick_lecture_to_check_title": "¿De qué clase quieres comprobar lo que has aprendido?",
 
   "changelog_title": "Quri al día",
   "changelog_description": "Un resumen de lo que estamos preparando y de los cambios recientes para seguir mejorando la experiencia de aprendizaje.",

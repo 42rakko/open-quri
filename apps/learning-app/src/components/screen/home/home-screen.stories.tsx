@@ -38,7 +38,7 @@ const mockPromptSuggestions = [
   '今日のおすすめ学習は？',
   'Transformerの概要を教えて',
   '前回の続きから',
-]
+].map((text) => ({ text, onClick: () => alert(text) }))
 
 const mockCourseSchedules: CourseSchedule[] = [
   {

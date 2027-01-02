@@ -30,21 +30,24 @@ export type CourseSchedule = {
   closed?: boolean
 }
 
+export type PromptSuggestion = {
+  text: string
+  onClick: () => void
+}
+
 export type HomeScreenProps = {
   /** 挨拶メッセージ */
   greeting: string
   /** プロンプト入力のプレースホルダ */
   placeholder?: string
   /** 入力欄の上に表示するプロンプトサジェスト */
-  promptSuggestions?: string[]
+  promptSuggestions?: PromptSuggestion[]
   /** コースごとの講義スケジュール */
   courseSchedules?: CourseSchedule[]
   /** 今日の日付（テスト/Storybook 用） */
   today?: Date
   /** プロンプト送信時のコールバック */
   onSubmit?: (value: string) => void
-  /** プロンプトサジェストクリック時のコールバック */
-  onPromptSuggestionClick?: (text: string) => void
   /** 講義クリック時のコールバック */
   onLectureClick?: (courseSlug: string, lectureSlug: string) => void
   /** コースクリック時のコールバック */
@@ -90,7 +93,6 @@ export function HomeScreen({
   courseSchedules = [],
   today,
   onSubmit,
-  onPromptSuggestionClick,
   onLectureClick,
   onCourseClick,
 }: HomeScreenProps) {
@@ -143,8 +145,8 @@ export function HomeScreen({
         <div className="space-y-4">
           {promptSuggestions.length > 0 && (
             <ChatSuggestions className="justify-center">
-              {promptSuggestions.map((text) => (
-                <ChatSuggestion key={text} onClick={() => onPromptSuggestionClick?.(text)}>
+              {promptSuggestions.map(({ text, onClick }) => (
+                <ChatSuggestion key={text} onClick={onClick}>
                   {text}
                 </ChatSuggestion>
               ))}

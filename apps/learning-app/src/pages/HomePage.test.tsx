@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import HomePage from './HomePage'
 import { applyLocale } from '@/lib/i18n'
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog'
@@ -19,6 +19,7 @@ const { mockApiGet, mockApiPatch } = vi.hoisted(() => ({
   mockApiPatch: vi.fn(),
 }))
 const mockTrackEvent = vi.fn()
+const mockSendMessage = vi.fn()
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
@@ -38,13 +39,17 @@ vi.mock('@/lib/analytics', () => ({
 
 vi.mock('@/features/chat/hooks/useChatStream', () => ({
   useChatStream: () => ({
-    sendMessage: vi.fn().mockReturnValue('mock-token'),
+    sendMessage: (...args: unknown[]) => mockSendMessage(...args),
     stop: vi.fn(),
     status: 'idle',
     isLoading: false,
     error: null,
   }),
 }))
+
+function LocationProbe() {
+  return <div data-testid="location">{useLocation().pathname}</div>
+}
 
 function renderHomePage() {
   const tree = () => (
@@ -58,6 +63,7 @@ function renderHomePage() {
             </Suspense>
           }
         />
+        <Route path="*" element={<LocationProbe />} />
       </Routes>
     </LocaleDirectionTestProviders>
   )
@@ -99,6 +105,7 @@ describe('HomePage', () => {
     resetLocaleDirectionTestState()
     vi.clearAllMocks()
     mockTrackEvent.mockReset()
+    mockSendMessage.mockReturnValue('mock-token')
     mockApiPatch.mockReset()
     mockApiGet.mockImplementation((url: string) => {
       if (url === '/v1/users/me/courses') return Promise.resolve(mockLocaleApiResponse([]))
@@ -239,6 +246,109 @@ describe('HomePage', () => {
       expect(Object.keys(params)).not.toContain('thread_id')
       expect(Object.keys(params)).not.toContain('course_slug')
       expect(Object.keys(params)).not.toContain('lecture_slug')
+    })
+  })
+
+  describe('提案から講義を選ぶ', () => {
+    const summarize = 'この講義の要点を教えて'
+    const checkUnderstanding = '理解度をチェックしたい'
+
+    function mockCourses(courses: unknown[]) {
+      mockApiGet.mockImplementation((url: string) =>
+        Promise.resolve(mockLocaleApiResponse(url === '/v1/users/me/courses' ? courses : null))
+      )
+    }
+
+    const course = {
+      slug: 'llm',
+      title: 'LLM講座',
+      closes_at: null,
+      lectures: [
+        { slug: 'lecture-01', title: '第1回', scheduled_at: null, is_quiz_available: false },
+        { slug: 'lecture-02', title: '第2回', scheduled_at: null, is_quiz_available: true },
+        // is_quiz_available を返さない旧サーバー
+        { slug: 'lecture-03', title: '第3回', scheduled_at: null },
+      ],
+    }
+
+    it.each([summarize, '用語を解説して'])(
+      '「%s」は、選んだ講義に絞って送る',
+      async (suggestion) => {
+        mockCourses([course])
+        renderHomePage()
+
+        fireEvent.click(await screen.findByRole('button', { name: suggestion }))
+        const dialog = screen.getByRole('dialog')
+        expect(mockSendMessage).not.toHaveBeenCalled()
+        fireEvent.click(within(dialog).getByRole('button', { name: '第1回' }))
+
+        expect(mockSendMessage).toHaveBeenCalledExactlyOnceWith(suggestion, {
+          scope: { type: 'lecture', courseSlug: 'llm', lectureSlug: 'lecture-01', label: '第1回' },
+        })
+        expect(mockTrackEvent).toHaveBeenCalledWith('chat_message_send', {
+          screen_name: 'home',
+          thread_kind: 'new',
+          thread_correlation_id: 'mock-token',
+          scope_type: 'lecture',
+          course_slug: 'llm',
+          lecture_slug: 'lecture-01',
+          attached_material_count: 0,
+          message_length: suggestion.length,
+        })
+        expect(await screen.findByTestId('location')).toHaveTextContent('/chat/mock-token')
+      }
+    )
+
+    it('「理解度をチェックしたい」は、受けられる講義だけを出し、送信せずに講義画面を開く', async () => {
+      mockCourses([course])
+      renderHomePage()
+
+      fireEvent.click(await screen.findByRole('button', { name: checkUnderstanding }))
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).queryByRole('button', { name: '第1回' })).toBeNull()
+      expect(within(dialog).queryByRole('button', { name: '第3回' })).toBeNull()
+      fireEvent.click(within(dialog).getByRole('button', { name: '第2回' }))
+
+      expect(await screen.findByTestId('location')).toHaveTextContent(
+        '/courses/llm/lectures/lecture-02'
+      )
+      expect(mockSendMessage).not.toHaveBeenCalled()
+    })
+
+    it('受けられる講義がなければ「理解度をチェックしたい」を出さない', async () => {
+      mockCourses([{ ...course, lectures: course.lectures.slice(0, 1) }])
+      renderHomePage()
+
+      expect(await screen.findByRole('button', { name: summarize })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: checkUnderstanding })).toBeNull()
+    })
+
+    it('提供終了したコースの講義は選べない', async () => {
+      const closed = {
+        ...course,
+        slug: 'closed',
+        title: '終了コース',
+        closes_at: '2020-01-01T00:00:00Z',
+      }
+      mockCourses([{ ...course, lectures: course.lectures.slice(0, 1) }, closed])
+      renderHomePage()
+
+      fireEvent.click(await screen.findByRole('button', { name: summarize }))
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('LLM講座')).toBeInTheDocument()
+      expect(within(dialog).queryByText('終了コース')).toBeNull()
+    })
+
+    it('選ばずに閉じたら、何も送らずホームに残る', async () => {
+      mockCourses([course])
+      renderHomePage()
+
+      fireEvent.click(await screen.findByRole('button', { name: summarize }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(mockSendMessage).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: summarize })).toBeInTheDocument()
     })
   })
 

@@ -74,6 +74,8 @@
   "home_suggest_summarize": "لخّص هذه المحاضرة",
   "home_suggest_explain_terms": "اشرح المصطلحات الأساسية",
   "home_suggest_check_understanding": "اختبر مدى فهمي",
+  "home_pick_lecture_to_ask_title": "عن أي محاضرة تريد أن تسأل؟",
+  "home_pick_lecture_to_check_title": "ما المحاضرة التي تريد اختبار فهمك لها؟",
 
   "changelog_title": "Quri الآن",
   "changelog_description": "عرض موجز لما نعمل عليه وما تغيّر مؤخرًا بينما نواصل تحسين تجربة التعلّم.",

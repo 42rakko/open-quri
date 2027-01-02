@@ -74,6 +74,8 @@
   "home_suggest_summarize": "Summarize this lecture",
   "home_suggest_explain_terms": "Explain key terms",
   "home_suggest_check_understanding": "Check my understanding",
+  "home_pick_lecture_to_ask_title": "Which lecture do you want to ask about?",
+  "home_pick_lecture_to_check_title": "Which lecture do you want to check your understanding of?",
 
   "changelog_title": "Quri Now",
   "changelog_description": "A concise view of what we are working on and what recently changed as we keep improving the learning experience.",
