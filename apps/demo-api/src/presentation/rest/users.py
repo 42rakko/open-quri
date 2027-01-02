@@ -3,14 +3,21 @@
 from fastapi import APIRouter, HTTPException, Response, status
 from py_models import (
     AvailableLocalesResponse,
+    CourseProgress,
     CourseWithLectures,
     DisplayLocale,
     EnsureCurrentUserResponse,
+    LearningProgressResponse,
+    ReviewCounts,
     UpdateUserSettingsRequest,
     UserSettings,
 )
 
-from src.presentation.rest.dependencies import CatalogServiceDep, ThreadRepoDep
+from src.presentation.rest.dependencies import (
+    CatalogServiceDep,
+    QuizReviewUseCaseDep,
+    ThreadRepoDep,
+)
 
 router = APIRouter(prefix="/v1/users", tags=["users"])
 
@@ -64,3 +71,24 @@ async def list_my_available_locales() -> AvailableLocalesResponse:
 async def list_my_courses(catalog: CatalogServiceDep) -> list[CourseWithLectures]:
     """受講中のコース一覧を返す（open-quri: index.sqlite に登録されている全コース）"""
     return await catalog.get_courses()
+
+
+# 理解度チェックを使えないコースの数は、null ではなく省略する
+@router.get("/me/learning-progress", response_model_exclude_none=True)
+async def get_my_learning_progress(reviews: QuizReviewUseCaseDep) -> LearningProgressResponse:
+    """週の連続記録と、コースごとのレベル・経験値・解き直せる問題の数を返す"""
+    progress = await reviews.get_progress()
+    return LearningProgressResponse(
+        weekly_streak=progress.weekly_streak,
+        courses=[
+            CourseProgress(
+                course_slug=c.course_slug,
+                level=c.level.number,
+                experience_points=c.points,
+                points_to_next_level=c.level.points_to_next,
+                review_counts=c.review_counts
+                and ReviewCounts(today=c.review_counts.today, later=c.review_counts.later),
+            )
+            for c in progress.courses
+        ],
+    )

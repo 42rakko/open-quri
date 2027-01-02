@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from src.application.experience import AwardJudge, EarnedExperience
 from src.application.quiz_selection import PastAnswer
 from src.quiz_authoring.questions import Question, QuestionTopic, YesNo
 
@@ -58,6 +59,13 @@ class QuizSession:
         return sum(a.elapsed_ms for a in self.answers)
 
     @property
+    def past_answers(self) -> tuple[PastAnswer, ...]:
+        return tuple(
+            PastAnswer(a.question.question_id, a.answer, a.question.correct_answer, self.created_at)
+            for a in self.answers
+        )
+
+    @property
     def topic_results(self) -> tuple[TopicResult, ...]:
         """出題したトピックごとの正答数。講義のトピックの順に並べる"""
         results = []
@@ -83,8 +91,15 @@ class SourceMaterialFinder(Protocol):
 
 
 class QuizSessionRepository(Protocol):
-    async def save(self, session: QuizSession) -> QuizSession:
-        """保存した記録を返す。同じ提出の記録が既にあれば、保存せずそれを返す"""
+    async def save(self, session: QuizSession, judge: AwardJudge) -> QuizSession:
+        """judge で決めた獲得の記録と一緒に保存し、保存した記録を返す
+
+        同じ提出の記録が既にあれば、保存せずそれを返す。
+        """
+        ...
+
+    async def find_earned(self, session_id: UUID) -> EarnedExperience:
+        """その提出で得た経験値を返す"""
         ...
 
     async def find_submission(
@@ -102,5 +117,5 @@ class QuizSessionRepository(Protocol):
     async def list_past_answers(
         self, course_slug: str, lecture_slug: str
     ) -> tuple[PastAnswer, ...]:
-        """講義の問題への過去の回答を古い順に返す"""
+        """講義の問題への過去の回答を、解き直しも含めて古い順に返す"""
         ...

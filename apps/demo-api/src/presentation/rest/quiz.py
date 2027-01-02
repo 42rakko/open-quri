@@ -6,7 +6,6 @@ from uuid import UUID
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 from py_models import (
-    Citation,
     ErrorResponse,
     QuestionTopicRef,
     QuizAnswerResult,
@@ -20,14 +19,13 @@ from py_models import (
 )
 from py_models.generated.models import (
     Answer,
-    CitationDocumentType,
     CorrectAnswer,
     DisplayLocale,
     Locale,
     QuestionType,
-    SourceType,
 )
 
+from src.application.experience import EarnedExperience
 from src.application.quiz import (
     InvalidQuizAnswersError,
     QuizDisabledError,
@@ -37,9 +35,10 @@ from src.application.quiz import (
     QuizUnavailableError,
     SubmittedAnswer,
 )
+from src.application.quiz_review import QuestionNotReviewableError
 from src.application.quiz_session import QuizSession, SessionAnswer, SourceMaterial, TopicResult
 from src.presentation.rest.dependencies import QuizUseCaseDep
-from src.quiz_authoring.candidates import QuestionSource
+from src.presentation.rest.quiz_responses import citation_response, earned_response
 from src.quiz_authoring.questions import QuestionTopic
 
 router = APIRouter(tags=["quiz"])
@@ -50,6 +49,7 @@ _STATUS_CODES: dict[type[QuizError], int] = {
     QuizUnavailableError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidQuizAnswersError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     QuizQuestionChangedError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    QuestionNotReviewableError: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 # 画面が同じ状態コードのほかのエラーと見分けて、専用の案内を出すもの
 _ERROR_CODES: dict[type[QuizError], str] = {
@@ -104,7 +104,9 @@ async def submit_quiz_session(
         for a in request.answers
     ]
     session = await quiz.submit(course_slug, lecture_slug, answers, request.submission_id)
-    return _session_response(session, await quiz.find_source_materials(session))
+    return _session_response(
+        session, await quiz.find_source_materials(session), await quiz.find_earned(session)
+    )
 
 
 @router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/my-sessions")
@@ -127,7 +129,9 @@ async def list_my_quiz_sessions(
 async def get_my_quiz_session_result(session_id: UUID, quiz: QuizUseCaseDep) -> QuizSessionResponse:
     """受けた記録の結果を取得する"""
     session = await quiz.get_session(session_id)
-    return _session_response(session, await quiz.find_source_materials(session))
+    return _session_response(
+        session, await quiz.find_source_materials(session), await quiz.find_earned(session)
+    )
 
 
 @router.get("/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/summary")
@@ -149,7 +153,9 @@ async def get_quiz_summary(
 
 
 def _session_response(
-    session: QuizSession, source_materials: Mapping[UUID, SourceMaterial]
+    session: QuizSession,
+    source_materials: Mapping[UUID, SourceMaterial],
+    earned: EarnedExperience,
 ) -> QuizSessionResponse:
     return QuizSessionResponse(
         session_id=session.session_id,
@@ -161,6 +167,7 @@ def _session_response(
             for a in session.answers
         ],
         topic_scores=_topic_scores(session.topic_results),
+        earned_experience=earned_response(earned),
     )
 
 
@@ -182,21 +189,8 @@ def _answer_result(
         explanation=question.explanation,
     )
     if material is not None:
-        result.citation = _citation(question.source, material)
+        result.citation = citation_response(question.source, material)
     return result
-
-
-def _citation(source: QuestionSource, material: SourceMaterial) -> Citation:
-    """教材名・ページ・抜粋は受けた時点の記録から取り、索引が変わっても見せる根拠を変えない"""
-    return Citation(
-        source_type=SourceType.material,
-        media_type=material.media_type,
-        title=source.material_title,
-        excerpt=source.content,
-        material_id=material.material_id,
-        document_type=CitationDocumentType.file,
-        page_number=source.page_number,
-    )
 
 
 def _topic_scores(results: Iterable[TopicResult]) -> list[TopicScore]:

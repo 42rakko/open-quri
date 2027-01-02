@@ -121,6 +121,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/users/me/learning-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 学習の進み具合を取得する
+         * @description 週の連続記録と、受講中のコースごとのレベル・経験値・解き直せる問題の数を返す。
+         *     日付と週は日本時間で区切り、週は月曜に始まる。
+         */
+        get: operations["getMyLearningProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users/me/recommended-topics": {
         parameters: {
             query?: never;
@@ -670,6 +691,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/courses/{course_slug}/quiz/review-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 今日解き直せる問題を取得する
+         * @description コースの未クリアの問題のうち、今日解き直せるものを講義の順に返す。正解は含まれない。
+         *     今日間違えたかスキップした問題は、日本時間の翌日から含まれる。
+         *     コースが理解度チェックを利用しない設定（quiz_disabled=true）の場合は
+         *     `error_code: quiz_disabled` の403を返却する。
+         */
+        get: operations["listQuizReviewQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解き直しの回答を1問送信し採点する
+         * @description 未クリアの問題への回答を採点して保存し、正誤と得た経験値を返す。正解すればクリアになる。
+         *     理解度チェックの得点や受験回数には影響しない。
+         *     受けられる問題数を下回った講義でも、出題中の問題なら受け付ける。
+         *     問題文が表示時から変わっていれば採点せず、`error_code: quiz_question_changed` の422を返却する。
+         *     同じ `submission_id` の再送には、保存済みの結果を返却する。
+         *     コースが理解度チェックを利用しない設定（quiz_disabled=true）の場合は
+         *     `error_code: quiz_disabled` の403を返却する。
+         */
+        post: operations["submitQuizReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/quiz/my-sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -1091,6 +1161,8 @@ export interface components {
             answers: components["schemas"]["QuizAnswerResult"][];
             /** @description トピック別スコア */
             topic_scores: components["schemas"]["TopicScore"][];
+            /** @description この提出で得た経験値。あとから同じ結果を取得しても変わらない。経験値を扱わない場合は省略する。 */
+            earned_experience?: components["schemas"]["EarnedExperience"];
         };
         QuizSessionListItem: {
             /**
@@ -1121,6 +1193,69 @@ export interface components {
             attempt_count: number;
             /** @description 最高点セッションのトピック別正答集計（未受験時は空配列） */
             topic_scores: components["schemas"]["TopicScore"][];
+        };
+        QuizReviewQuestion: {
+            /**
+             * Format: uuid
+             * @description 問題ID（external_id）
+             */
+            id: string;
+            /** @description 問題文。「はい」か「いいえ」で答える */
+            question_text: string;
+            /** @description 問題文の実際の言語。受講生のUI表示言語とは独立する。省略時は不明であり、UI表示言語から推定しない。 */
+            locale?: components["schemas"]["DisplayLocale"];
+            /** @description 問題の講義のslug */
+            lecture_slug: string;
+            /** @description 問題の講義のタイトル */
+            lecture_title: string;
+            /** @description 実際に返す講義タイトルの翻訳言語。受講生のUI表示言語とは独立し、問題文の言語とも異なることがある。省略時はタイトルの実言語が不明であり、UI表示言語から推定しない。 */
+            lecture_title_locale?: components["schemas"]["DisplayLocale"];
+            /**
+             * @description 解き直しに出す理由。missedは間違えたかスキップした、revisedは回答後に問題を見直した
+             * @enum {string}
+             */
+            reason: "missed" | "revised";
+        };
+        SubmitQuizReviewRequest: {
+            /**
+             * Format: uuid
+             * @description 問題ID（external_id）
+             */
+            question_id: string;
+            /** @description 受講生に表示した問題文。今の問題文と違えば採点しない */
+            question_text: string;
+            /**
+             * Format: uuid
+             * @description 提出の識別子。クライアントが1問の回答ごとに作り、再送では同じ値を送る。
+             *     同じ講義の解き直しで保存済みの値なら、採点し直さず保存済みの結果を返却する。
+             */
+            submission_id: string;
+            /**
+             * @description 回答。解き直しにスキップはない
+             * @enum {string}
+             */
+            answer: "yes" | "no";
+        };
+        QuizReviewResult: {
+            /** @description 正解かどうか。解き直しでは、正解した問題は必ずクリアになる */
+            is_correct: boolean;
+            /**
+             * @description 正解
+             * @enum {string}
+             */
+            correct_answer: "yes" | "no";
+            /** @description 講師が設定した解説文（任意項目。未設定の場合は null） */
+            explanation: string | null;
+            /** @description 問題の根拠にした教材の箇所。根拠がないか、受講生が開けない教材なら省略する。 */
+            citation?: components["schemas"]["Citation"];
+            /** @description この回答で得た経験値 */
+            earned_experience: components["schemas"]["EarnedExperience"];
+        };
+        LearningProgressResponse: {
+            /** @description 理解度チェックか解き直しに取り組んだ週が続いている数。今週まだでも、先週までの連続を返す */
+            weekly_streak: number;
+            /** @description 受講中のコースごとの進み具合 */
+            courses: components["schemas"]["CourseProgress"][];
         };
         RecommendedTopic: {
             /**
@@ -1301,6 +1436,24 @@ export interface components {
          * @example ja
          */
         DisplayLocale: string;
+        ReviewCounts: {
+            /** @description 今日解き直せる問題の数 */
+            today: number;
+            /** @description 今日間違えたかスキップしたため、明日から解き直せる問題の数 */
+            later: number;
+        };
+        CourseProgress: {
+            /** @description コースのslug */
+            course_slug: string;
+            /** @description 今のレベル */
+            level: number;
+            /** @description これまでに得た経験値の合計 */
+            experience_points: number;
+            /** @description 次のレベルまでに必要な経験値 */
+            points_to_next_level: number;
+            /** @description 未クリアの問題の数。コースが理解度チェックを利用しない場合は省略する */
+            review_counts?: components["schemas"]["ReviewCounts"];
+        };
         TopicName: {
             /** @enum {string} */
             locale: "ja" | "en";
@@ -1906,6 +2059,12 @@ export interface components {
             /** @description 出題数 */
             total_count: number;
         };
+        EarnedExperience: {
+            /** @description 問題を初めてクリアして得た経験値 */
+            question_points: number;
+            /** @description 講義を制覇して得た経験値 */
+            completion_points: number;
+        };
     };
     responses: {
         /** @description 指定したドキュメントの詳細 */
@@ -2165,6 +2324,35 @@ export interface operations {
             };
             /** @description Omnicampus API 一時利用不可 */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getMyLearningProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 学習の進み具合 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningProgressResponse"];
+                };
+            };
+            /** @description 認証エラー（トークンが無効または期限切れ） */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3512,6 +3700,121 @@ export interface operations {
                 };
             };
             /** @description publishedな問題が10問未満 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listQuizReviewQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description コースのslug */
+                course_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 今日解き直せる問題（正解なし）。なければ空 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizReviewQuestion"][];
+                };
+            };
+            /** @description 認証エラー（トークンが無効または期限切れ） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description コースに所属していないか、コースが理解度チェックを利用しない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description コースが存在しない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submitQuizReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description コースのslug */
+                course_slug: string;
+                /** @description 講義のslug */
+                lecture_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitQuizReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存・採点成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizReviewResult"];
+                };
+            };
+            /** @description 認証エラー（トークンが無効または期限切れ） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description コースに所属していないか、コースが理解度チェックを利用しない */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description コースまたは講義が存在しない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description バリデーションエラー（今日解き直せない問題、問題文の変更、無効回答値） */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -2,16 +2,20 @@
 
 import dataclasses
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+from src.application.experience import Awards, EarnedExperience
 from src.application.quiz_session import QuizSession, SessionAnswer
+from src.infrastructure.locked_connection import LockedConnection
 from src.infrastructure.quiz_db import init_quiz_db
 from src.infrastructure.repositories.quiz_session_repository import SqliteQuizSessionRepository
 from tests.quiz_authoring.factories import question, question_set
+from tests.quiz_records import no_awards
 
 
 def _session() -> QuizSession:
@@ -28,7 +32,7 @@ def _session() -> QuizSession:
 
 async def _create_db_with(path: Path, session: QuizSession) -> None:
     conn = init_quiz_db(path)
-    await SqliteQuizSessionRepository(conn).save(session)
+    await SqliteQuizSessionRepository(LockedConnection(conn)).save(session, no_awards)
     conn.close()
 
 
@@ -66,11 +70,11 @@ async def test_提出の識別子がない形のDBは記録を引き継いで再
     # 2 回目の起動でも、移行し終えた DB をそのまま使える
     init_quiz_db(path).close()
     conn = init_quiz_db(path)
-    repository = SqliteQuizSessionRepository(conn)
+    repository = SqliteQuizSessionRepository(LockedConnection(conn))
     assert await repository.find(old.session_id) == old
 
     new = dataclasses.replace(old, session_id=uuid4(), submission_id=uuid4())
-    await repository.save(new)
+    await repository.save(new, no_awards)
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute(
             """
@@ -93,7 +97,10 @@ async def test_形が合っていて版番号だけがないDBは記録を引き
     raw.close()
 
     conn = init_quiz_db(path)
-    assert await SqliteQuizSessionRepository(conn).find(session.session_id) == session
+    assert (
+        await SqliteQuizSessionRepository(LockedConnection(conn)).find(session.session_id)
+        == session
+    )
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
     after = conn.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall()
     assert [tuple(row) for row in after] == schema
@@ -115,3 +122,26 @@ async def test_知らない新しい版のDBは記録を残したまま起動時
     assert raw.execute("SELECT count(*) FROM quiz_sessions").fetchone() == (1,)
     assert raw.execute("PRAGMA user_version").fetchone() == (99,)
     raw.close()
+
+
+async def test_解き直しの表がない形のDBは記録を引き継いで獲得も保存できる(tmp_path: Path) -> None:
+    path = tmp_path / "quiz.sqlite"
+    old = _session()
+    await _create_db_with(path, old)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript(
+            """
+            DROP TABLE quiz_question_awards;
+            DROP TABLE quiz_completion_awards;
+            DROP TABLE quiz_reviews;
+            """
+        )
+
+    with closing(init_quiz_db(path)) as conn:
+        repository = SqliteQuizSessionRepository(LockedConnection(conn))
+        new = dataclasses.replace(old, session_id=uuid4())
+        await repository.save(new, lambda _: Awards("lec-01", (), ("lec-01",)))
+        assert await repository.list_for_lecture("ai", "lec-01") == (new, old)
+        # この機能を入れる前の提出には、さかのぼって付けない
+        assert await repository.find_earned(old.session_id) == EarnedExperience(0, 0)
+        assert await repository.find_earned(new.session_id) == EarnedExperience(0, 60)

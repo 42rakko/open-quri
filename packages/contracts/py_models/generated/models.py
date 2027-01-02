@@ -255,6 +255,15 @@ class QuizAnswerInput(BaseModel):
     ] = None
 
 
+class EarnedExperience(BaseModel):
+    question_points: Annotated[
+        int, Field(description="問題を初めてクリアして得た経験値", ge=0)
+    ]
+    completion_points: Annotated[
+        int, Field(description="講義を制覇して得た経験値", ge=0)
+    ]
+
+
 class CorrectAnswer(StrEnum):
     yes = "yes"
     no = "no"
@@ -300,6 +309,63 @@ class QuizSummaryResponse(BaseModel):
     topic_scores: Annotated[
         list[TopicScore],
         Field(description="最高点セッションのトピック別正答集計（未受験時は空配列）"),
+    ]
+
+
+class Reason(StrEnum):
+    missed = "missed"
+    revised = "revised"
+
+
+class QuizReviewQuestion(BaseModel):
+    id: Annotated[UUID, Field(description="問題ID（external_id）")]
+    question_text: Annotated[
+        str, Field(description="問題文。「はい」か「いいえ」で答える")
+    ]
+    locale: Annotated[
+        DisplayLocale | None,
+        Field(
+            description="問題文の実際の言語。受講生のUI表示言語とは独立する。省略時は不明であり、UI表示言語から推定しない。"
+        ),
+    ] = None
+    lecture_slug: Annotated[str, Field(description="問題の講義のslug")]
+    lecture_title: Annotated[str, Field(description="問題の講義のタイトル")]
+    lecture_title_locale: Annotated[
+        DisplayLocale | None,
+        Field(
+            description="実際に返す講義タイトルの翻訳言語。受講生のUI表示言語とは独立し、問題文の言語とも異なることがある。省略時はタイトルの実言語が不明であり、UI表示言語から推定しない。"
+        ),
+    ] = None
+    reason: Annotated[
+        Reason,
+        Field(
+            description="解き直しに出す理由。missedは間違えたかスキップした、revisedは回答後に問題を見直した"
+        ),
+    ]
+
+
+class SubmitQuizReviewRequest(BaseModel):
+    question_id: Annotated[UUID, Field(description="問題ID（external_id）")]
+    question_text: Annotated[
+        str, Field(description="受講生に表示した問題文。今の問題文と違えば採点しない")
+    ]
+    submission_id: Annotated[
+        UUID,
+        Field(
+            description="提出の識別子。クライアントが1問の回答ごとに作り、再送では同じ値を送る。\n同じ講義の解き直しで保存済みの値なら、採点し直さず保存済みの結果を返却する。\n"
+        ),
+    ]
+    answer: Annotated[Answer, Field(description="回答。解き直しにスキップはない")]
+
+
+class ReviewCounts(BaseModel):
+    today: Annotated[int, Field(description="今日解き直せる問題の数", ge=0)]
+    later: Annotated[
+        int,
+        Field(
+            description="今日間違えたかスキップしたため、明日から解き直せる問題の数",
+            ge=0,
+        ),
     ]
 
 
@@ -942,6 +1008,44 @@ class Citation(BaseModel):
     ] = None
 
 
+class QuizReviewResult(BaseModel):
+    is_correct: Annotated[
+        bool,
+        Field(description="正解かどうか。解き直しでは、正解した問題は必ずクリアになる"),
+    ]
+    correct_answer: Annotated[CorrectAnswer, Field(description="正解")]
+    explanation: Annotated[
+        str | None,
+        Field(description="講師が設定した解説文（任意項目。未設定の場合は null）"),
+    ]
+    citation: Annotated[
+        Citation | None,
+        Field(
+            description="問題の根拠にした教材の箇所。根拠がないか、受講生が開けない教材なら省略する。"
+        ),
+    ] = None
+    earned_experience: Annotated[
+        EarnedExperience, Field(description="この回答で得た経験値")
+    ]
+
+
+class CourseProgress(BaseModel):
+    course_slug: Annotated[str, Field(description="コースのslug")]
+    level: Annotated[int, Field(description="今のレベル", ge=1)]
+    experience_points: Annotated[
+        int, Field(description="これまでに得た経験値の合計", ge=0)
+    ]
+    points_to_next_level: Annotated[
+        int, Field(description="次のレベルまでに必要な経験値", ge=1)
+    ]
+    review_counts: Annotated[
+        ReviewCounts | None,
+        Field(
+            description="未クリアの問題の数。コースが理解度チェックを利用しない場合は省略する"
+        ),
+    ] = None
+
+
 class Location(BaseModel):
     segments: Annotated[
         list[LocationSegment], Field(description="ユーザーの現在地を表すセグメント配列")
@@ -1154,6 +1258,19 @@ class QuizAnswerResult(BaseModel):
     ] = None
 
 
+class LearningProgressResponse(BaseModel):
+    weekly_streak: Annotated[
+        int,
+        Field(
+            description="理解度チェックか解き直しに取り組んだ週が続いている数。今週まだでも、先週までの連続を返す",
+            ge=0,
+        ),
+    ]
+    courses: Annotated[
+        list[CourseProgress], Field(description="受講中のコースごとの進み具合")
+    ]
+
+
 class ChatRequest(BaseModel):
     message: Annotated[
         str,
@@ -1301,6 +1418,12 @@ class QuizSessionResponse(BaseModel):
     total_elapsed_ms: Annotated[int, Field(description="合計回答時間（ミリ秒）")]
     answers: Annotated[list[QuizAnswerResult], Field(description="各問題の回答結果")]
     topic_scores: Annotated[list[TopicScore], Field(description="トピック別スコア")]
+    earned_experience: Annotated[
+        EarnedExperience | None,
+        Field(
+            description="この提出で得た経験値。あとから同じ結果を取得しても変わらない。経験値を扱わない場合は省略する。"
+        ),
+    ] = None
 
 
 class ThreadDetail(BaseModel):

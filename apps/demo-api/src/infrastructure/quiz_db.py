@@ -1,4 +1,4 @@
-"""quiz.sqlite - 理解度チェックを受けた記録のデータベース
+"""quiz.sqlite - 理解度チェックと解き直しの記録のデータベース
 
 会話の chat.sqlite とは変わる理由が違うので分ける。問題のファイルを直しても過去の結果が
 変わらないように、受けた時点の問題文・正解・解説・根拠・トピックも保存する。
@@ -48,6 +48,50 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
     source_content TEXT NOT NULL,
     PRIMARY KEY (session_id, question_id),
     FOREIGN KEY (session_id, topic_slug) REFERENCES quiz_session_topics(session_id, slug)
+);
+
+-- 解き直しの回答。得点や受けた回数に混ざらないように、quiz_answers とは分ける
+CREATE TABLE IF NOT EXISTS quiz_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_slug TEXT NOT NULL,
+    lecture_slug TEXT NOT NULL,
+    -- 画面が回答ごとに作る識別子
+    submission_id TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    answer TEXT NOT NULL CHECK (answer IN ('yes', 'no')),
+    answered_at TEXT NOT NULL,
+    topic_slug TEXT NOT NULL,
+    statement TEXT NOT NULL,
+    correct_answer TEXT NOT NULL CHECK (correct_answer IN ('yes', 'no')),
+    explanation TEXT NOT NULL,
+    source_block_id TEXT NOT NULL,
+    source_material_title TEXT NOT NULL,
+    source_page_number INTEGER NOT NULL,
+    source_content TEXT NOT NULL,
+    UNIQUE (course_slug, lecture_slug, submission_id)
+);
+
+-- 獲得の記録。得た時点の経験値を残し、問題や決まりが変わっても計算し直さない。
+-- どれも、もとになった提出か解き直しのどちらか 1 つを指す
+CREATE TABLE IF NOT EXISTS quiz_question_awards (
+    course_slug TEXT NOT NULL,
+    lecture_slug TEXT NOT NULL,
+    question_id TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    session_id INTEGER REFERENCES quiz_sessions(id),
+    review_id INTEGER REFERENCES quiz_reviews(id),
+    PRIMARY KEY (course_slug, lecture_slug, question_id),
+    CHECK ((session_id IS NULL) <> (review_id IS NULL))
+);
+
+CREATE TABLE IF NOT EXISTS quiz_completion_awards (
+    course_slug TEXT NOT NULL,
+    lecture_slug TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    session_id INTEGER REFERENCES quiz_sessions(id),
+    review_id INTEGER REFERENCES quiz_reviews(id),
+    PRIMARY KEY (course_slug, lecture_slug),
+    CHECK ((session_id IS NULL) <> (review_id IS NULL))
 );
 """
 

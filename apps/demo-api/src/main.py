@@ -3,6 +3,8 @@
 import random
 import sqlite3
 import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,14 +20,17 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from src.application.chat import ChatUseCase
 from src.application.quiz import QuizError, QuizUseCase
+from src.application.quiz_review import QuizReviewUseCase
 from src.config import AgentSettings, LlmProviderName
 from src.infrastructure.catalog_query_service import CatalogQueryService
 from src.infrastructure.chat_db import init_chat_db
 from src.infrastructure.embeddings import InputTokenCounter
 from src.infrastructure.index_db import connect_index, ensure_index_embedding_model
 from src.infrastructure.llm_provider import LlmProvider, create_llm_provider
+from src.infrastructure.locked_connection import LockedConnection
 from src.infrastructure.question_files import load_question_sets
 from src.infrastructure.quiz_db import init_quiz_db
+from src.infrastructure.repositories.quiz_review_repository import SqliteQuizReviewRepository
 from src.infrastructure.repositories.quiz_session_repository import SqliteQuizSessionRepository
 from src.infrastructure.repositories.thread_repository import SqliteThreadRepository
 from src.infrastructure.retrieval.sqlite_retriever import (
@@ -39,6 +44,7 @@ from src.presentation.rest.health import router as health_router
 from src.presentation.rest.messages import router as messages_router
 from src.presentation.rest.quiz import quiz_error_handler
 from src.presentation.rest.quiz import router as quiz_router
+from src.presentation.rest.quiz_review import router as quiz_review_router
 from src.presentation.rest.threads import router as threads_router
 from src.presentation.rest.users import router as users_router
 from src.presentation.streaming.chat import router as chat_router
@@ -82,12 +88,17 @@ def build_trace_log(
     )
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def create_app(
     settings: AgentSettings | None = None,
     *,
     chat_engine: ChatEngine | None = None,
     index_conn: sqlite3.Connection | None = None,
     llm_provider: LlmProvider | None = None,
+    clock: Callable[[], datetime] = _utc_now,
 ) -> FastAPI:
     """FastAPI アプリを生成する。
 
@@ -97,6 +108,7 @@ def create_app(
         index_conn: テスト用索引コネクション。None の場合は settings.index_db_path から接続。
         llm_provider: テスト用 LlmProvider（HTTP を差し替えたもの）。None の場合は
             settings.llm_provider から生成。chat_engine を注入したときは使わない。
+        clock: 理解度チェックと解き直しの今の時刻。テストで日付を進めるときに差し替える。
 
     Raises:
         RuntimeError: LLM_PROVIDER に対応する API キー / ANSWER_AGENT_MODEL_NAME が未設定
@@ -121,7 +133,7 @@ def create_app(
 
     # チャット DB と、理解度チェックを受けた記録の DB の初期化
     chat_conn = init_chat_db(Path(settings.chat_db_path))
-    quiz_conn = init_quiz_db(Path(settings.quiz_db_path))
+    quiz_db = LockedConnection(init_quiz_db(Path(settings.quiz_db_path)))
 
     # インフラ層の構築
     catalog_service = CatalogQueryService(
@@ -173,12 +185,21 @@ def create_app(
 
     # アプリケーション層の構築
     use_case = ChatUseCase(thread_repo, chat_engine, catalog_service, trace_recorder=trace_log)
+    source_materials = SqliteSourceMaterialFinder(_index_conn)
     quiz_use_case = QuizUseCase(
         question_sets,
-        SqliteQuizSessionRepository(quiz_conn),
+        SqliteQuizSessionRepository(quiz_db),
         catalog_service,
-        SqliteSourceMaterialFinder(_index_conn),
+        source_materials,
         random.Random(),
+        clock,
+    )
+    quiz_review_use_case = QuizReviewUseCase(
+        question_sets,
+        SqliteQuizReviewRepository(quiz_db),
+        catalog_service,
+        source_materials,
+        clock,
     )
 
     # FastAPI アプリ生成
@@ -230,6 +251,7 @@ def create_app(
     app.state.catalog_service = catalog_service
     app.state.chat_use_case = use_case
     app.state.quiz_use_case = quiz_use_case
+    app.state.quiz_review_use_case = quiz_review_use_case
     app.state.settings = settings
     app.state.chat_conn = chat_conn
     app.state.index_conn = _index_conn
@@ -241,6 +263,7 @@ def create_app(
     app.include_router(threads_router)
     app.include_router(messages_router)
     app.include_router(quiz_router)
+    app.include_router(quiz_review_router)
     app.include_router(chat_router)
 
     return app

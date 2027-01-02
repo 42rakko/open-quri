@@ -1,12 +1,19 @@
 """理解度チェックのユースケース: 出題・採点・受けた記録の読み出し"""
 
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from src.application.catalog import CatalogService
+from src.application.experience import (
+    Awards,
+    CourseRecord,
+    EarnedExperience,
+    course_question_sets,
+    judge_awards,
+)
 from src.application.quiz_selection import QUESTIONS_PER_SESSION, select_questions
 from src.application.quiz_session import (
     QuizSession,
@@ -85,12 +92,14 @@ class QuizUseCase:
         catalog: CatalogService,
         source_materials: SourceMaterialFinder,
         rng: random.Random,
+        clock: Callable[[], datetime],
     ):
         self._question_sets = question_sets
         self._sessions = sessions
         self._catalog = catalog
         self._source_materials = source_materials
         self._rng = rng
+        self._clock = clock
 
     async def select_questions(self, course_slug: str, lecture_slug: str) -> SelectedQuestions:
         """
@@ -144,13 +153,22 @@ class QuizUseCase:
             course_slug=course_slug,
             lecture_slug=lecture_slug,
             submission_id=submission_id,
-            created_at=datetime.now(UTC),
+            created_at=self._clock(),
             topics=question_set.topics,
             answers=tuple(
                 SessionAnswer(active[a.question_id], a.answer, a.elapsed_ms) for a in answers
             ),
         )
-        return await self._sessions.save(session)
+
+        def judge(record: CourseRecord) -> Awards:
+            question_sets = course_question_sets(self._question_sets, course_slug)
+            return judge_awards(question_sets, record, lecture_slug, session.past_answers)
+
+        return await self._sessions.save(session, judge)
+
+    async def find_earned(self, session: QuizSession) -> EarnedExperience:
+        """その提出で得た経験値。あとで問題や記録が変わっても、受けたときの値を返す"""
+        return await self._sessions.find_earned(session.session_id)
 
     async def list_sessions(self, course_slug: str, lecture_slug: str) -> tuple[QuizSession, ...]:
         """受けた記録を新しい順に返す
