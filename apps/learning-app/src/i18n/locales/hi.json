@@ -73,6 +73,7 @@
   "home_schedule_today": "आज",
   "home_suggest_summarize": "इस व्याख्यान का सारांश बताएँ",
   "home_suggest_explain_terms": "मुख्य शब्दों के अर्थ समझाएँ",
+  "home_suggest_explain_terms_prompt": "इस व्याख्यान की सामग्री में खोजें, उसमें समझाए गए 5 मुख्य शब्द चुनें और सामग्री के अनुसार उनके अर्थ समझाएँ",
   "home_suggest_check_understanding": "मेरी समझ की जाँच करें",
   "home_pick_lecture_to_ask_title": "आप किस व्याख्यान के बारे में पूछना चाहते हैं?",
   "home_pick_lecture_to_check_title": "आप किस व्याख्यान की अपनी समझ जाँचना चाहते हैं?",

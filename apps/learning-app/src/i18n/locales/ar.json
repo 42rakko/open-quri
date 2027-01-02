@@ -73,6 +73,7 @@
   "home_schedule_today": "اليوم",
   "home_suggest_summarize": "لخّص هذه المحاضرة",
   "home_suggest_explain_terms": "اشرح المصطلحات الأساسية",
+  "home_suggest_explain_terms_prompt": "ابحث في مواد هذه المحاضرة، واختر 5 مصطلحات أساسية مشروحة فيها، واشرحها وفقًا لمحتوى المواد",
   "home_suggest_check_understanding": "اختبر مدى فهمي",
   "home_pick_lecture_to_ask_title": "عن أي محاضرة تريد أن تسأل؟",
   "home_pick_lecture_to_check_title": "ما المحاضرة التي تريد اختبار فهمك لها؟",

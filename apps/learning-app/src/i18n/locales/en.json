@@ -73,6 +73,7 @@
   "home_schedule_today": "Today",
   "home_suggest_summarize": "Summarize this lecture",
   "home_suggest_explain_terms": "Explain key terms",
+  "home_suggest_explain_terms_prompt": "Search this lecture's materials, pick 5 key terms they explain, and explain each one based on the materials",
   "home_suggest_check_understanding": "Check my understanding",
   "home_pick_lecture_to_ask_title": "Which lecture do you want to ask about?",
   "home_pick_lecture_to_check_title": "Which lecture do you want to check your understanding of?",
