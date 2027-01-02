@@ -1,12 +1,21 @@
+import { useState } from 'react'
 import { useViewTransitionNavigate as useNavigate } from '@/lib/useViewTransitionNavigate'
 import { HomeScreen } from '@/components/screen/home/home-screen'
-import type { CourseSchedule } from '@/components/screen/home/home-screen'
+import type { CourseSchedule, PromptSuggestion } from '@/components/screen/home/home-screen'
+import {
+  LecturePickerDialog,
+  type LecturePicker,
+  type LecturePickerLecture,
+} from '@/components/screen/home/lecture-picker-dialog'
 import { useApi } from '@/lib/api-context'
 import { useChatStream } from '@/features/chat'
 import { useRecommendedQuestions } from '@/features/recommendations'
 import { useTranslation } from '@/i18n/messages'
 import { trackEvent } from '@/lib/analytics'
 import { isCourseClosed } from '@/lib/course-closure'
+import type { components } from '@quri/contracts/types'
+
+type LectureListItem = components['schemas']['LectureListItem']
 
 export default function HomePage() {
   const t = useTranslation()
@@ -15,14 +24,7 @@ export default function HomePage() {
   const { sendMessage } = useChatStream()
   const { questions: recommendedQuestions } = useRecommendedQuestions()
 
-  const promptSuggestions =
-    recommendedQuestions.length > 0
-      ? recommendedQuestions
-      : [
-          t('home_suggest_summarize'),
-          t('home_suggest_explain_terms'),
-          t('home_suggest_check_understanding'),
-        ]
+  const [picker, setPicker] = useState<LecturePicker | null>(null)
 
   // WebShell が既にフェッチ済みなので TanStack Query のキャッシュから取得（追加リクエストなし）
   const { data: coursesData } = $api.useSuspenseQuery('get', '/v1/users/me/courses')
@@ -85,15 +87,82 @@ export default function HomePage() {
     navigate(`/courses/${courseSlug}/lectures/${lectureSlug}`)
   }
 
+  const sendAboutLecture = (text: string, courseSlug: string, lecture: LecturePickerLecture) => {
+    const requestToken = sendMessage(text, {
+      scope: { type: 'lecture', courseSlug, lectureSlug: lecture.slug, label: lecture.title },
+    })
+    trackEvent('chat_message_send', {
+      screen_name: 'home',
+      thread_kind: 'new',
+      thread_correlation_id: requestToken,
+      scope_type: 'lecture',
+      course_slug: courseSlug,
+      lecture_slug: lecture.slug,
+      attached_material_count: 0,
+      message_length: text.length,
+    })
+    navigate(`/chat/${requestToken}`)
+  }
+
+  /** 受講中のコースから、条件に合う講義だけを選択肢にする。選べる講義がないコースは出さない */
+  const pickerCourses = (isSelectable: (lecture: LectureListItem) => boolean) =>
+    (coursesData ?? [])
+      .filter((course) => !isCourseClosed(course.closes_at, now))
+      .map((course) => ({
+        slug: course.slug,
+        title: course.title,
+        titleLocale: course.title_locale,
+        lectures: course.lectures
+          .filter(isSelectable)
+          .map((l) => ({ slug: l.slug, title: l.title, titleLocale: l.title_locale })),
+      }))
+      .filter((course) => course.lectures.length > 0)
+
+  // 提案の文だけではどの講義のことか伝わらないので、先に講義を選んでもらう
+  const askAboutLecture = (text: string) => ({
+    text,
+    picker: {
+      title: t('home_pick_lecture_to_ask_title'),
+      courses: pickerCourses(() => true),
+      onSelect: (courseSlug: string, lecture: LecturePickerLecture) =>
+        sendAboutLecture(text, courseSlug, lecture),
+    },
+  })
+  const lectureSuggestions: PromptSuggestion[] = [
+    askAboutLecture(t('home_suggest_summarize')),
+    askAboutLecture(t('home_suggest_explain_terms')),
+    {
+      text: t('home_suggest_check_understanding'),
+      picker: {
+        title: t('home_pick_lecture_to_check_title'),
+        courses: pickerCourses((l) => l.is_quiz_available === true),
+        onSelect: (courseSlug: string, lecture: LecturePickerLecture) =>
+          handleLectureClick(courseSlug, lecture.slug),
+      },
+    },
+  ]
+    .filter((suggestion) => suggestion.picker.courses.length > 0)
+    .map((suggestion) => ({
+      text: suggestion.text,
+      onClick: () => setPicker(suggestion.picker),
+    }))
+
+  const promptSuggestions =
+    recommendedQuestions.length > 0
+      ? recommendedQuestions.map((text) => ({ text, onClick: () => handleSubmit(text) }))
+      : lectureSuggestions
+
   return (
-    <HomeScreen
-      greeting={t('home_greeting')}
-      promptSuggestions={promptSuggestions}
-      courseSchedules={courseSchedules}
-      onSubmit={handleSubmit}
-      onPromptSuggestionClick={handleSubmit}
-      onLectureClick={handleLectureClick}
-      onCourseClick={(courseSlug) => navigate(`/courses/${courseSlug}`)}
-    />
+    <>
+      <HomeScreen
+        greeting={t('home_greeting')}
+        promptSuggestions={promptSuggestions}
+        courseSchedules={courseSchedules}
+        onSubmit={handleSubmit}
+        onLectureClick={handleLectureClick}
+        onCourseClick={(courseSlug) => navigate(`/courses/${courseSlug}`)}
+      />
+      <LecturePickerDialog picker={picker} onClose={() => setPicker(null)} />
+    </>
   )
 }

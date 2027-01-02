@@ -74,6 +74,8 @@
   "home_suggest_summarize": "Résumez cette séance",
   "home_suggest_explain_terms": "Expliquez les termes clés",
   "home_suggest_check_understanding": "Vérifiez ma compréhension",
+  "home_pick_lecture_to_ask_title": "Sur quelle séance porte votre question ?",
+  "home_pick_lecture_to_check_title": "Pour quelle séance voulez-vous vérifier votre compréhension ?",
 
   "changelog_title": "Quri aujourd’hui",
   "changelog_description": "Un aperçu de nos travaux en cours et des changements récents pour améliorer votre expérience d’apprentissage.",

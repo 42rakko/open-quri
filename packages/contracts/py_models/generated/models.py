@@ -37,6 +37,13 @@ class LectureListItem(BaseModel):
         AwareDatetime | None,
         Field(description="講義開催日時", examples=["2026-04-08T10:00:00+09:00"]),
     ] = None
+    is_quiz_available: Annotated[
+        bool | None,
+        Field(
+            description="受講生がこの講義で理解度チェックを受けられるか。この一覧はコースの quiz_disabled を持たないので、無効なコースの講義も false にする。省略時は受けられないものとして扱う。",
+            examples=[True],
+        ),
+    ] = None
 
 
 class Locale(StrEnum):

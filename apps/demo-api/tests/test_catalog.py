@@ -196,6 +196,17 @@ class TestQuizAvailability:
         assert nn.json()["is_quiz_available"] is True
         assert cv.json()["is_quiz_available"] is False
 
+    @pytest.mark.parametrize("path", ["/v1/users/me/courses", "/v1/courses/ml-basics/lectures"])
+    async def test_講義の一覧でも受けられる講義が分かる(
+        self, client: AsyncClient, path: str
+    ) -> None:
+        data = (await client.get(path)).json()
+        lectures = data[0]["lectures"] if path.endswith("courses") else data
+        assert {lec["slug"]: lec["is_quiz_available"] for lec in lectures} == {
+            "nn": True,
+            "cv": False,
+        }
+
     async def test_受けられる講義が1つもないコースだけ無効になる(self, client: AsyncClient) -> None:
         ml_basics = await client.get("/v1/courses/ml-basics")
         stats = await client.get("/v1/courses/stats")

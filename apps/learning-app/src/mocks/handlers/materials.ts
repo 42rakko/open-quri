@@ -485,6 +485,19 @@ export function findMaterialDocumentInfo(materialId: string): MaterialDocumentIn
   }
 }
 
+/** 開催日が決まっている講義だけ、理解度チェックの問題があることにする */
+function hasEnoughQuestions(lecture: { scheduled_at: string | null }): boolean {
+  return lecture.scheduled_at != null
+}
+
+/** 一覧の is_quiz_available。コースの quiz_disabled も織り込む */
+function canTakeQuiz(
+  course: { quiz_disabled?: boolean } | undefined,
+  lecture: { scheduled_at: string | null }
+): boolean {
+  return !course?.quiz_disabled && hasEnoughQuestions(lecture)
+}
+
 export const materialsHandlers = [
   // 静的ファイル（PDF・ノートブック）はViteにパススルー
   http.get('/*.pdf', () => passthrough()),
@@ -508,6 +521,7 @@ export const materialsHandlers = [
             title: lecture.text,
             ...(lecture.locale ? { title_locale: lecture.locale } : {}),
             scheduled_at: l.scheduled_at,
+            is_quiz_available: canTakeQuiz(c, l),
           }
         }),
       }
@@ -622,7 +636,7 @@ export const materialsHandlers = [
       ...(title.locale ? { title_locale: title.locale } : {}),
       scheduled_at: lecture.scheduled_at,
       topics: [],
-      is_quiz_available: lecture.scheduled_at != null,
+      is_quiz_available: hasEnoughQuestions(lecture),
       instructor_question_excluded: lecture.instructor_question_excluded ?? false,
       instructor_question_opens_at: lecture.instructor_question_opens_at ?? null,
       instructor_question_closes_at: lecture.instructor_question_closes_at ?? null,
@@ -635,6 +649,7 @@ export const materialsHandlers = [
     await delay(200)
 
     const lectures = mockLectures[courseSlug] ?? []
+    const course = mockCourseList.find((c) => c.slug === courseSlug)
     return HttpResponse.json(
       lectures.map((l) => {
         const title = resolveLocalizedSelection(l.titles)
@@ -643,6 +658,7 @@ export const materialsHandlers = [
           title: title.text,
           ...(title.locale ? { title_locale: title.locale } : {}),
           scheduled_at: l.scheduled_at,
+          is_quiz_available: canTakeQuiz(course, l),
         }
       })
     )

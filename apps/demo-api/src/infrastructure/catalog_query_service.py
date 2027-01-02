@@ -120,10 +120,7 @@ class CatalogQueryService:
                     slug=c["slug"],
                     title=c["title"],
                     start_date=None,
-                    lectures=[
-                        LectureListItem(slug=lec["slug"], title=lec["title"], scheduled_at=None)
-                        for lec in lectures
-                    ],
+                    lectures=[self._lecture_list_item(c["slug"], lec) for lec in lectures],
                 )
             )
         return result
@@ -149,7 +146,7 @@ class CatalogQueryService:
         rows = self._conn.execute(
             "SELECT slug FROM lectures WHERE course_slug = ?", (course_slug,)
         ).fetchall()
-        return any((course_slug, row["slug"]) in self._takable_lectures for row in rows)
+        return any(self._is_takable(course_slug, row["slug"]) for row in rows)
 
     def _get_lectures_sync(self, course_slug: str) -> list[LectureListItem] | None:
         # コースが存在するか確認
@@ -161,7 +158,18 @@ class CatalogQueryService:
             "SELECT slug, title FROM lectures WHERE course_slug = ? ORDER BY position ASC",
             (course_slug,),
         ).fetchall()
-        return [LectureListItem(slug=r["slug"], title=r["title"], scheduled_at=None) for r in rows]
+        return [self._lecture_list_item(course_slug, r) for r in rows]
+
+    def _lecture_list_item(self, course_slug: str, row: sqlite3.Row) -> LectureListItem:
+        return LectureListItem(
+            slug=row["slug"],
+            title=row["title"],
+            scheduled_at=None,
+            is_quiz_available=self._is_takable(course_slug, row["slug"]),
+        )
+
+    def _is_takable(self, course_slug: str, lecture_slug: str) -> bool:
+        return (course_slug, lecture_slug) in self._takable_lectures
 
     def _get_lecture_sync(self, course_slug: str, lecture_slug: str) -> LectureDetail | None:
         row = self._conn.execute(
@@ -175,7 +183,7 @@ class CatalogQueryService:
             title=row["title"],
             scheduled_at=None,
             topics=[],  # type: ignore[arg-type]  # index.sqlite にトピック情報なし
-            is_quiz_available=(course_slug, lecture_slug) in self._takable_lectures,
+            is_quiz_available=self._is_takable(course_slug, lecture_slug),
         )
 
     def _material_list_item_from_row(

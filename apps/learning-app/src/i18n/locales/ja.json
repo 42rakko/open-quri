@@ -74,6 +74,8 @@
   "home_suggest_summarize": "この講義の要点を教えて",
   "home_suggest_explain_terms": "用語を解説して",
   "home_suggest_check_understanding": "理解度をチェックしたい",
+  "home_pick_lecture_to_ask_title": "どの講義について聞きますか？",
+  "home_pick_lecture_to_check_title": "どの講義の理解度をチェックしますか？",
 
   "changelog_title": "Quriのいま",
   "changelog_description": "学習体験を少しずつ良くしていくために、今取り組んでいることと最近の変更をまとめています。",

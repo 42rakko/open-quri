@@ -816,6 +816,11 @@ export interface components {
              * @example 2026-04-08T10:00:00+09:00
              */
             scheduled_at?: string | null;
+            /**
+             * @description 受講生がこの講義で理解度チェックを受けられるか。この一覧はコースの quiz_disabled を持たないので、無効なコースの講義も false にする。省略時は受けられないものとして扱う。
+             * @example true
+             */
+            is_quiz_available?: boolean;
         };
         LectureDetail: {
             /**
