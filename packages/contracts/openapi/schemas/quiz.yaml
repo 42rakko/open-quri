@@ -159,6 +159,112 @@ QuizSessionResponse:
       items:
         $ref: '#/TopicScore'
       description: トピック別スコア
+    earned_experience:
+      $ref: '#/EarnedExperience'
+      description: この提出で得た経験値。あとから同じ結果を取得しても変わらない。経験値を扱わない場合は省略する。
+EarnedExperience:
+  type: object
+  required:
+    - question_points
+    - completion_points
+  properties:
+    question_points:
+      type: integer
+      minimum: 0
+      description: 問題を初めてクリアして得た経験値
+    completion_points:
+      type: integer
+      minimum: 0
+      description: 講義を制覇して得た経験値
+QuizReviewQuestion:
+  type: object
+  required:
+    - id
+    - question_text
+    - lecture_slug
+    - lecture_title
+    - reason
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: 問題ID（external_id）
+    question_text:
+      type: string
+      description: 問題文。「はい」か「いいえ」で答える
+    locale:
+      $ref: users.yaml#/DisplayLocale
+      description: 問題文の実際の言語。受講生のUI表示言語とは独立する。省略時は不明であり、UI表示言語から推定しない。
+    lecture_slug:
+      type: string
+      description: 問題の講義のslug
+    lecture_title:
+      type: string
+      description: 問題の講義のタイトル
+    lecture_title_locale:
+      $ref: users.yaml#/DisplayLocale
+      description: 実際に返す講義タイトルの翻訳言語。受講生のUI表示言語とは独立し、問題文の言語とも異なることがある。省略時はタイトルの実言語が不明であり、UI表示言語から推定しない。
+    reason:
+      type: string
+      enum:
+        - missed
+        - revised
+      description: 解き直しに出す理由。missedは間違えたかスキップした、revisedは回答後に問題を見直した
+SubmitQuizReviewRequest:
+  type: object
+  required:
+    - submission_id
+    - question_id
+    - question_text
+    - answer
+  properties:
+    question_id:
+      type: string
+      format: uuid
+      description: 問題ID（external_id）
+    question_text:
+      type: string
+      description: 受講生に表示した問題文。今の問題文と違えば採点しない
+    submission_id:
+      type: string
+      format: uuid
+      description: |
+        提出の識別子。クライアントが1問の回答ごとに作り、再送では同じ値を送る。
+        同じ講義の解き直しで保存済みの値なら、採点し直さず保存済みの結果を返却する。
+    answer:
+      type: string
+      enum:
+        - 'yes'
+        - 'no'
+      description: 回答。解き直しにスキップはない
+QuizReviewResult:
+  type: object
+  required:
+    - is_correct
+    - correct_answer
+    - explanation
+    - earned_experience
+  properties:
+    is_correct:
+      type: boolean
+      description: 正解かどうか。解き直しでは、正解した問題は必ずクリアになる
+    correct_answer:
+      type: string
+      enum:
+        - 'yes'
+        - 'no'
+      description: 正解
+    explanation:
+      type:
+        - string
+        - 'null'
+      description: 講師が設定した解説文（任意項目。未設定の場合は null）
+    citation:
+      $ref: chat.yaml#/Citation
+      description: 問題の根拠にした教材の箇所。根拠がないか、受講生が開けない教材なら省略する。
+    earned_experience:
+      $ref: '#/EarnedExperience'
+      description: この回答で得た経験値
 QuizSessionListItem:
   type: object
   required:

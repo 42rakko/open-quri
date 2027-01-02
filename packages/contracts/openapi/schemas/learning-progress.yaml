@@ -1,0 +1,55 @@
+LearningProgressResponse:
+  type: object
+  required:
+    - weekly_streak
+    - courses
+  properties:
+    weekly_streak:
+      type: integer
+      minimum: 0
+      description: 理解度チェックか解き直しに取り組んだ週が続いている数。今週まだでも、先週までの連続を返す
+    courses:
+      type: array
+      items:
+        $ref: '#/CourseProgress'
+      description: 受講中のコースごとの進み具合
+CourseProgress:
+  type: object
+  required:
+    - course_slug
+    - level
+    - experience_points
+    - points_to_next_level
+  properties:
+    course_slug:
+      type: string
+      description: コースのslug
+    level:
+      type: integer
+      minimum: 1
+      description: 今のレベル
+    experience_points:
+      type: integer
+      minimum: 0
+      description: これまでに得た経験値の合計
+    points_to_next_level:
+      type: integer
+      minimum: 1
+      description: 次のレベルまでに必要な経験値
+    review_counts:
+      $ref: '#/ReviewCounts'
+      description: 未クリアの問題の数。コースが理解度チェックを利用しない場合は省略する
+ReviewCounts:
+  type: object
+  required:
+    - today
+    - later
+  properties:
+    today:
+      type: integer
+      minimum: 0
+      description: 今日解き直せる問題の数
+    later:
+      type: integer
+      minimum: 0
+      description: 今日間違えたかスキップしたため、明日から解き直せる問題の数

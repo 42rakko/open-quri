@@ -436,6 +436,8 @@ cp samples/quiz/open-quri-docs.json data/quiz/questions/
 2. 直近の回答が、不正解かスキップだった問題
 3. 直近の回答が正解だった問題。最後に答えた日が古い順です
 
+2 と 3 の「直近の回答」には、次の節の解き直しも含みます。
+
 受けた記録は `quiz.sqlite` に、そのときの問題文・正解・解説・根拠と一緒に保存します。あとで問題ファイルを直しても、
 過去の結果は変わりません。結果の「根拠を見る」（`citation`）も、抜粋・ページ・教材名はこの記録から出し、教材の ID だけを
 索引から引きます。根拠のブロックが今の索引にないか、教材が非公開なら、`citation` を返しません。古い形の `quiz.sqlite` は、起動時に記録を残したまま今の形に直します。
@@ -443,6 +445,34 @@ cp samples/quiz/open-quri-docs.json data/quiz/questions/
 - 答えている間に問題文が変わった場合は採点せず、`error_code: quiz_question_changed` の `422` を返します。画面は、
   問題を取り直して受け直すように案内します
 - 通信エラーのあとに同じ提出（`submission_id`）が再送されたら、新しい記録を作らず、保存済みの結果を返します
+
+### 解き直しと経験値
+
+間違えたかスキップした問題は「未クリア」になり、翌日から 1 問ずつ解き直せます。日付と週は、サーバーの時刻帯の
+設定によらず日本時間で区切り、週は月曜に始まります。
+
+| 起きたこと | 状態 |
+|---|---|
+| 初めての回答で正解した | クリア |
+| 不正解、またはスキップした | 未クリア。翌日から解き直せる |
+| 最後に間違えた日より後の日に正解した | クリア |
+| クリアした問題を、あとで間違えた | 未クリアに戻る |
+| 答えたあとで、問題ファイルの正解が変わった | 未クリア。その日から解き直せる |
+
+- 状態は保存せず、回答の記録と今の問題ファイルから毎回求めます。数えるのは `active` の問題だけです
+- 経験値は、問題を初めてクリアすると 10、講義を制覇すると 60 です。200 たまるごとにレベルが上がります
+- 制覇の条件は、`active` の問題の 8 割以上と、どのトピックも半分以上をクリアしていることです。受けられる講義だけを判定します
+- 得た経験値と制覇は、回答と同時に `quiz.sqlite` に保存します。あとで間違えても問題ファイルを直しても、減りません。
+  問題ファイルを直しただけでは増えず、次の提出か解き直しのときに判定します
+- 解き直しの回答は、理解度チェックの得点と受けた回数に影響しません
+- 解き直しの回答には `submission_id` を必ず付けます。通信エラーのあとに同じ値で再送されたら、採点し直さず、
+  保存済みの正誤・解説・経験値を返します。あとで問題ファイルを直しても同じ結果です
+
+| API | 内容 |
+|---|---|
+| `GET /v1/users/me/learning-progress` | 週の連続記録と、コースごとのレベル・経験値・解き直せる問題の数 |
+| `GET /v1/courses/{course_slug}/quiz/review-questions` | 今日解き直せる問題（正解は含まない） |
+| `POST /v1/courses/{course_slug}/lectures/{lecture_slug}/quiz/reviews` | 解き直しの 1 問の回答を採点する。今日解き直せない問題は `422` |
 
 ### API 契約との違い
 
@@ -509,7 +539,9 @@ src/infrastructure/
   index_db.py                  # index.sqlite のスキーマ・接続
   trace_log.py                 # トレースのターミナル・JSONL への書き出し（QURI_TRACE=1）
   question_files.py            # 理解度チェックの問題ファイルの読み込み
-  quiz_db.py                   # quiz.sqlite（受けた記録）のスキーマ・接続
+  quiz_db.py                   # quiz.sqlite（受けた記録・解き直し・獲得の記録）のスキーマ・接続
+  quiz_records.py              # 理解度チェックと解き直しの保存で共通の、回答と獲得の記録の読み書き
+  locked_connection.py         # 複数のリポジトリで共有する SQLite の接続
   index_builder.py             # manifest + テキスト教材 → 索引生成
   chunking.py                  # チャンク分割（matsuolab/quri の pipeline のコピー、150/20 トークン）
   embeddings.py                # Embedder Protocol と OpenAI / Gemini 実装
@@ -519,6 +551,11 @@ src/application/
   quiz.py                      # 理解度チェックの出題・採点・記録の読み出し
   quiz_selection.py            # 出題する 10 問の選び方
   quiz_session.py              # 受けた記録と採点
+  quiz_review.py               # 解き直しの一覧・採点と、学習の進み具合
+  quiz_clear.py                # 問題をクリアしているかの判定
+  experience.py                # 経験値・レベル・講義の制覇の決まり
+  weekly_streak.py             # 週の連続記録
+  japan_time.py                # 日本時間の日付
 samples/quiz/                  # 理解度チェックのサンプルの問題
 scripts/build_index.py         # 索引ビルド CLI
 scripts/check_settings.py      # pnpm dev の事前チェック（サーバと同じ設定の読み込みで確かめる）
