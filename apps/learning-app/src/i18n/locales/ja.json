@@ -73,6 +73,7 @@
   "home_schedule_today": "今日",
   "home_suggest_summarize": "この講義の要点を教えて",
   "home_suggest_explain_terms": "用語を解説して",
+  "home_suggest_explain_terms_prompt": "この講義の教材を検索して、説明されている重要な用語を5個選び、教材の内容に沿って解説して",
   "home_suggest_check_understanding": "理解度をチェックしたい",
   "home_pick_lecture_to_ask_title": "どの講義について聞きますか？",
   "home_pick_lecture_to_check_title": "どの講義の理解度をチェックしますか？",

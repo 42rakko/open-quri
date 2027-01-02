@@ -271,33 +271,36 @@ describe('HomePage', () => {
       ],
     }
 
-    it.each([summarize, '用語を解説して'])(
-      '「%s」は、選んだ講義に絞って送る',
-      async (suggestion) => {
-        mockCourses([course])
-        renderHomePage()
+    it.each([
+      [summarize, summarize],
+      [
+        '用語を解説して',
+        'この講義の教材を検索して、説明されている重要な用語を5個選び、教材の内容に沿って解説して',
+      ],
+    ])('「%s」は、選んだ講義に絞って送る', async (suggestion, prompt) => {
+      mockCourses([course])
+      renderHomePage()
 
-        fireEvent.click(await screen.findByRole('button', { name: suggestion }))
-        const dialog = screen.getByRole('dialog')
-        expect(mockSendMessage).not.toHaveBeenCalled()
-        fireEvent.click(within(dialog).getByRole('button', { name: '第1回' }))
+      fireEvent.click(await screen.findByRole('button', { name: suggestion }))
+      const dialog = screen.getByRole('dialog')
+      expect(mockSendMessage).not.toHaveBeenCalled()
+      fireEvent.click(within(dialog).getByRole('button', { name: '第1回' }))
 
-        expect(mockSendMessage).toHaveBeenCalledExactlyOnceWith(suggestion, {
-          scope: { type: 'lecture', courseSlug: 'llm', lectureSlug: 'lecture-01', label: '第1回' },
-        })
-        expect(mockTrackEvent).toHaveBeenCalledWith('chat_message_send', {
-          screen_name: 'home',
-          thread_kind: 'new',
-          thread_correlation_id: 'mock-token',
-          scope_type: 'lecture',
-          course_slug: 'llm',
-          lecture_slug: 'lecture-01',
-          attached_material_count: 0,
-          message_length: suggestion.length,
-        })
-        expect(await screen.findByTestId('location')).toHaveTextContent('/chat/mock-token')
-      }
-    )
+      expect(mockSendMessage).toHaveBeenCalledExactlyOnceWith(prompt, {
+        scope: { type: 'lecture', courseSlug: 'llm', lectureSlug: 'lecture-01', label: '第1回' },
+      })
+      expect(mockTrackEvent).toHaveBeenCalledWith('chat_message_send', {
+        screen_name: 'home',
+        thread_kind: 'new',
+        thread_correlation_id: 'mock-token',
+        scope_type: 'lecture',
+        course_slug: 'llm',
+        lecture_slug: 'lecture-01',
+        attached_material_count: 0,
+        message_length: prompt.length,
+      })
+      expect(await screen.findByTestId('location')).toHaveTextContent('/chat/mock-token')
+    })
 
     it('「理解度をチェックしたい」は、受けられる講義だけを出し、送信せずに講義画面を開く', async () => {
       mockCourses([course])

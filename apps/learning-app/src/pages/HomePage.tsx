@@ -119,18 +119,19 @@ export default function HomePage() {
       .filter((course) => course.lectures.length > 0)
 
   // 提案の文だけではどの講義のことか伝わらないので、先に講義を選んでもらう
-  const askAboutLecture = (text: string) => ({
+  const askAboutLecture = (text: string, prompt: string) => ({
     text,
     picker: {
       title: t('home_pick_lecture_to_ask_title'),
       courses: pickerCourses(() => true),
       onSelect: (courseSlug: string, lecture: LecturePickerLecture) =>
-        sendAboutLecture(text, courseSlug, lecture),
+        sendAboutLecture(prompt, courseSlug, lecture),
     },
   })
   const lectureSuggestions: PromptSuggestion[] = [
-    askAboutLecture(t('home_suggest_summarize')),
-    askAboutLecture(t('home_suggest_explain_terms')),
+    askAboutLecture(t('home_suggest_summarize'), t('home_suggest_summarize')),
+    // ボタンの短い文のままだと、教材を使わず一般的な用語を選んで答えることがある
+    askAboutLecture(t('home_suggest_explain_terms'), t('home_suggest_explain_terms_prompt')),
     {
       text: t('home_suggest_check_understanding'),
       picker: {

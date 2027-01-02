@@ -73,6 +73,7 @@
   "home_schedule_today": "Hoy",
   "home_suggest_summarize": "Resume esta clase",
   "home_suggest_explain_terms": "Explica los términos clave",
+  "home_suggest_explain_terms_prompt": "Busca en los materiales de esta clase 5 términos clave que se expliquen en ellos y explícalos según su contenido",
   "home_suggest_check_understanding": "Quiero comprobar lo que he aprendido",
   "home_pick_lecture_to_ask_title": "¿Sobre qué clase quieres preguntar?",
   "home_pick_lecture_to_check_title": "¿De qué clase quieres comprobar lo que has aprendido?",
